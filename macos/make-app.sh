@@ -184,7 +184,10 @@ VERSION="${VERSION:-0.9.11}"
 #       顺带把签名那步补上 `._*` AppleDouble 清理 —— 外置卷上这些陪跑文件会躺在
 #       `Contents/MacOS/` 里，codesign 直接拒签（`code object is not signed at all`），
 #       arm64 上双击就是「点了没反应」。
-BUILD_NUM="${BUILD_NUM:-79}"
+# 80 —— 79 的补丁：自动刷新里「有弹窗吗」那个判断原来写的是 `document.querySelector('.modal')`，
+#       而页面上常年躺着 4 个 .modal 外壳（发布 / 模板 / 档案 / 页内弹窗），带 .hidden 也算命中 ——
+#       条件恒真，自动刷新一次都没生效过。改成只认「:not(.hidden) 且真有宽度」的那层。
+BUILD_NUM="${BUILD_NUM:-80}"
 MIN_MACOS="12.0"
 
 echo "== Demonotes.app =="
