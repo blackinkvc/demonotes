@@ -1,0 +1,2520 @@
+:root{
+  --bg:#141516; --bg2:#1b1d1f; --bg3:#222426; --bg4:#282b2e;
+  --line:#2e3134; --fg:#e6e8ea; --fg2:#9aa0a6; --fg3:#6b7075;
+  --acc:#5ee08a; --acc2:#ff5a3c; --blue:#6aa8ff;
+  --add:#3fb950; --del:#f85149; --mod:#d29922;
+  /* 内容区那块画布：深色主题下比 body 再深一档，看得出「面板浮在桌面上」。
+     浅色主题（复古/极简…）必须跟着 --bg 一起变，否则深棕色文字落在 #0e0f10 上，
+     对比度只有 1.1:1 —— 日历右栏那一片等于隐身。applyUiTheme 会改这个变量。 */
+  --canvas:#0e0f10;
+  --rail:46px; --side:272px; --insp:336px; --status:26px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--fg);overflow:hidden;
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  display:flex;flex-direction:column;
+}
+
+button{
+  background:var(--bg3);color:var(--fg);border:1px solid var(--line);
+  border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit;
+  /* 按钮文字一律不折行：flex 里被挤压时宁可顶出去，也不许「桌面」竖排成 桌/面。
+     真需要两行的是 .wide 那种整行按钮，下面单独放开。 */
+  white-space:nowrap;
+}
+button:hover{border-color:#45494d}
+button.primary{background:var(--acc);color:var(--onacc,#0f1a12);border-color:var(--acc);font-weight:600}
+button.ghost{background:transparent}
+button.ghost.on{background:var(--acc2);color:#fff;border-color:var(--acc2);font-weight:600}
+button.mini{padding:3px 8px;font-size:11px}
+button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
+.spacer{flex:1}
+.hidden{display:none !important}
+
+/* ==================================================== 骨架 */
+
+.app{flex:1;display:flex;min-height:0}
+
+/* ① 图标竖栏 */
+.rail{
+  width:var(--rail);flex:none;background:var(--railbg,#101112);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;
+}
+.rail-brand{
+  width:28px;height:28px;border-radius:7px;background:var(--acc);color:var(--onacc,#0f1a12);
+  font:700 12px/28px system-ui;text-align:center;margin-bottom:6px;flex:none;
+}
+.rail-sp{flex:1}
+.rail-btn{
+  width:32px;height:32px;padding:0;border:0;background:transparent;border-radius:7px;
+  display:flex;align-items:center;justify-content:center;color:var(--fg2);
+}
+.rail-btn svg{width:18px;height:18px;stroke-linecap:round;stroke-linejoin:round}
+.rail-btn:hover{background:var(--bg3);color:var(--fg)}
+.rail-btn.on{background:var(--bg4);color:var(--acc)}
+.rail-bot{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:6px 0 2px;margin-top:4px;border-top:1px solid var(--line);
+}
+
+/* 开始菜单 */
+.start-menu{
+  position:fixed;left:50px;top:8px;z-index:70;
+  width:180px;background:var(--bg2);border:1px solid var(--line);
+  border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);
+  padding:6px;overflow:hidden;
+}
+.start-menu.hidden{display:none !important}
+.sm-head{padding:6px 10px 8px;font-size:11px;font-weight:700;color:var(--acc);letter-spacing:.04em;border-bottom:1px solid var(--line);margin-bottom:4px}
+.sm-item{width:100%;background:transparent;border:0;border-radius:6px;padding:7px 10px;color:var(--fg);font-size:12.5px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px}
+.sm-item:hover{background:var(--bg3)}
+.sm-item::before{content:"";display:inline-block;width:14px;height:14px;opacity:.75;background:currentColor;mask-size:contain;mask-repeat:no-repeat;mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center}
+/* 注意：这一行是「底色 + 蒙版」两个机制，缺一不可。
+   ::before 的 background 是 currentColor，真正画出形状的是 mask-image；
+   漏写 mask 的项不会被判成「没图标」，而是整块 14×14 涂满 —— 显示成一个实心黑方块。
+   快速捕获 / 日历 / 数据视图 三项就漏过，图形统一取左栏那套（同一视觉语言）。 */
+.sm-item[data-sm="capture"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 2.5 4.5 13.5H11l-1 8L19.5 10H13z'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 2.5 4.5 13.5H11l-1 8L19.5 10H13z'/%3E%3C/svg%3E")}
+.sm-item[data-sm="calendar"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E")}
+.sm-item[data-sm="notes"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h10M4 18h13'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h10M4 18h13'/%3E%3C/svg%3E")}
+.sm-item[data-sm="board"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Crect x='3' y='3' width='8' height='8' rx='1.5'/%3E%3Crect x='13' y='3' width='8' height='8' rx='1.5'/%3E%3Crect x='3' y='13' width='8' height='8' rx='1.5'/%3E%3Crect x='13' y='13' width='8' height='8' rx='1.5'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Crect x='3' y='3' width='8' height='8' rx='1.5'/%3E%3Crect x='13' y='3' width='8' height='8' rx='1.5'/%3E%3Crect x='3' y='13' width='8' height='8' rx='1.5'/%3E%3Crect x='13' y='13' width='8' height='8' rx='1.5'/%3E%3C/svg%3E")}
+.sm-item[data-sm="inbox"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M4 4h16v14l-8-4-8 4z'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M4 4h16v14l-8-4-8 4z'/%3E%3C/svg%3E")}
+.sm-item[data-sm="export"]::before,.sm-item[data-sm="home"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M22 19V9a2 2 0 0 0-1-1.7l-7-4.2a2 2 0 0 0-2 0L5 7.3A2 2 0 0 0 4 9v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z'/%3E%3Cpath d='M12 22V11'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M22 19V9a2 2 0 0 0-1-1.7l-7-4.2a2 2 0 0 0-2 0L5 7.3A2 2 0 0 0 4 9v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z'/%3E%3Cpath d='M12 22V11'/%3E%3C/svg%3E")}
+.sm-item[data-sm="settings"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a2 2 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a2 2 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z'/%3E%3C/svg%3E")}
+.sm-item[data-sm="quit"]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'/%3E%3C/svg%3E")}
+
+/* ② 侧栏 */
+.sidebar{
+  width:var(--side);flex:none;background:var(--bg2);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0;
+}
+.side-head{
+  padding:9px 12px;font-size:11px;font-weight:700;color:var(--fg2);letter-spacing:.08em;
+  text-transform:uppercase;border-bottom:1px solid var(--line);flex:none;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.side-count{color:var(--fg3);font-weight:400;letter-spacing:0}
+/* 侧栏头部「⟳」：强制重读磁盘。跟 side-count 挤一行，做小做淡 */
+.side-refresh{
+  border:none;background:none;color:var(--fg3);cursor:pointer;
+  font-size:13px;line-height:1;padding:1px 4px;border-radius:4px;
+}
+.side-refresh:hover{color:var(--fg1);background:var(--bg3)}
+.tree{flex:1;overflow-y:auto;padding:5px 0 12px;min-height:0}
+
+.trow{
+  display:flex;align-items:center;gap:5px;padding:4px 10px 4px 8px;
+  cursor:pointer;border-left:2px solid transparent;min-height:24px;
+}
+.trow:hover{background:var(--bg3)}
+.tree-node.proj>.trow{font-weight:600}
+.tree-node.on>.trow{background:#25301f;border-left-color:var(--acc)}
+/* 选中行是固定的深绿底，字色若还跟主题走，浅色主题下就是黑字压黑底（用户报的：
+   选中「14-发动机核心件」后名字和图标全看不见）。目录行另有浅色选中底（.dir.on），
+   用 :not(.dir) 排除，那边继续用深字。 */
+.tree-node.on:not(.dir)>.trow .tname,
+.tree-node.on:not(.dir)>.trow .ticon,
+.tree-node.on:not(.dir)>.trow .tmeta,
+.tree-node.on:not(.dir)>.trow .vnote,
+.tree-node.on:not(.dir)>.trow .caret{color:#f1efe4}
+.tree-node.on:not(.dir)>.trow .tdel{color:rgba(241,239,228,.55)}
+.caret{width:11px;flex:none;color:var(--fg3);font-size:9px;text-align:center;user-select:none}
+.ticon{width:13px;flex:none;color:var(--fg3);font-size:10px;text-align:center}
+.tree-node.proj>.trow .ticon{color:var(--acc)}
+.tname{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;
+}
+.vnote{color:var(--fg3);font-weight:400;font-size:11px}
+.tmeta{flex:none;font-size:10.5px;color:var(--fg3);display:flex;gap:4px;align-items:center}
+.tchg{cursor:pointer;border-radius:3px;padding:0 3px;display:flex;gap:4px}
+.tchg:hover{background:var(--bg4)}
+/* 多级缩进：节点自己在 style 里带 --indent，目录越深越往右 */
+.tree-node.proj>.trow,
+.tree-node.dir>.trow{padding-left:calc(8px + var(--indent,0) * 13px)}
+.tree-node.group>.trow{font-weight:600;background:var(--bg2);border-left-color:transparent}
+.tree-node.group>.trow .ticon{color:var(--fg2)}
+.tree-node.dir>.trow .ticon{color:var(--fg3);font-size:10px}
+.tree-node.dir>.trow .tname{color:var(--fg2);font-weight:400}
+.tree-node.dir.on>.trow{background:var(--bg3)}
+/* 版本行的 --indent 来自父级 .tchildren（父 indent + 1），
+   所以这里的基础值要比项目行再深一档 */
+.tree-node.ver>.trow{padding-left:calc(9px + var(--indent,0) * 13px)}
+.tree-node.ver .tname{font-size:12px;color:var(--fg2)}
+.tree-node.ver.on .tname{color:var(--fg)}
+.tchildren.collapsed{display:none}
+.tdel{opacity:0;font-size:10px;color:var(--fg3);padding:0 3px;background:none;border:0}
+.trow:hover .tdel{opacity:1}
+.tdel:hover{color:var(--del)}
+.tnote{font-size:10.5px;color:var(--fg3);padding:1px 10px 3px 33px}
+
+/* 真实目录树里的「文件夹 / 文件」行（工作区按需拉取的那一层） */
+.tree-node.file>.trow,
+.tree-node.deep>.trow{padding-left:calc(8px + var(--indent,0) * 13px)}
+.tree-node.file>.trow .ticon{font-size:10px;font-weight:700}
+.tree-node.file.k-html>.trow .ticon{color:var(--blue)}
+.tree-node.file.k-md>.trow .ticon{color:var(--fg2)}
+.tree-node.file.k-image>.trow .ticon{color:var(--mod)}
+/* ▪ 打不开预览的文件（pdf / mp4 …）：照样列出来，图标用最中性的一档 */
+.tree-node.file.k-other>.trow .ticon{color:var(--fg3);font-size:9px}
+.tree-node.file>.trow .tname{color:var(--fg2)}
+.tree-node.file.on>.trow .tname{color:var(--fg)}
+.tree-node.dir>.trow .caret{color:var(--fg3)}
+/* 有内容（能打开）的文件夹：图标亮一点、名字正常色，和纯容器区分开 */
+.tree-node.dir.viewable>.trow .ticon{color:var(--fg2);font-size:10px}
+.tree-node.dir.viewable>.trow .tname{color:var(--fg)}
+.tree-node.dir.viewable.on>.trow{background:#25301f;border-left-color:var(--acc)}
+/* viewable 目录选中时同样落在这块深绿底上（上面 :not(.dir) 的浅色字规则管不到它），
+   不补这条就是深字压深底，整个名字被黑条吃掉 */
+.tree-node.dir.viewable.on>.trow .tname,
+.tree-node.dir.viewable.on>.trow .ticon,
+.tree-node.dir.viewable.on>.trow .tmeta,
+.tree-node.dir.viewable.on>.trow .caret{color:#f1efe4}
+.tree-node.dir.viewable.on>.trow .tdel{color:rgba(241,239,228,.55)}
+.tree-node.dir.empty>.trow{opacity:.55}
+.tree-node.dir.empty>.trow .tname{color:var(--fg3)}
+.tree-node.deep>.trow .ticon{color:var(--fg3);font-size:10px}
+.tree-node.deep>.trow .tname{color:var(--fg3);font-weight:400}
+
+/* 导入面板 */
+.add-panel{
+  flex:none;border-top:1px solid var(--line);padding:10px;background:var(--bg2);
+  display:flex;flex-direction:column;gap:7px;
+}
+.add-panel input{
+  background:var(--bg3);border:1px solid var(--line);color:var(--fg);
+  border-radius:6px;padding:6px 8px;font-size:12px;width:100%;font-family:inherit;
+}
+.row{display:flex;gap:6px}
+/* 「名称 + 浏览」那一行：输入框声明了 width:100%，按钮就只剩被迫收缩的份，
+ * 在 431px 的左栏里被压成竖排的两个字「浏 / 览」。让输入框自己让位（flex:1 + min-width:0），
+ * 按钮 `flex:none` 保住两个字的宽度。 */
+.add-panel .row input{flex:1;width:auto;min-width:0}
+.add-panel .row .mini{flex:none;white-space:nowrap}
+.row.end{justify-content:flex-end}
+.dir-list{max-height:170px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;background:var(--bg3)}
+.dir-item{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:11.5px;cursor:pointer;color:var(--fg2)}
+.dir-item:hover{background:var(--bg4);color:var(--fg)}
+.dir-item .di-ico{width:10px;flex:none;color:var(--fg3);font-size:9px;text-align:center}
+.dir-item.up{border-bottom:1px solid var(--line)}
+
+/* 面包屑：路径的每一段都能点着往回跳 */
+.crumb-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:0;line-height:1.55;
+  font-size:10.5px;color:var(--fg3);max-height:46px;overflow-y:auto;
+}
+.cr-seg{color:var(--fg2);cursor:pointer;padding:0 2px;border-radius:3px;flex:none}
+.cr-seg:hover{background:var(--bg4);color:var(--fg)}
+/* 分隔符要看得见，不然整条路径会糊成一串词 */
+.cr-sep{color:var(--fg3);flex:none;user-select:none}
+
+/* 扫描结果：勾选要导入的子项目 */
+.scan-box{border:1px solid var(--line);border-radius:6px;background:var(--bg3);overflow:hidden}
+.scan-head{
+  display:flex;align-items:center;gap:8px;padding:5px 8px;
+  font-size:11px;color:var(--fg2);background:var(--bg4);border-bottom:1px solid var(--line);
+}
+#scanTitle{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scanAll{flex:none;font-size:10px;padding:1px 6px;line-height:1.5}
+.scan-list{max-height:200px;overflow-y:auto}
+.scan-item{display:flex;align-items:flex-start;gap:6px;padding:5px 8px;cursor:pointer;border-bottom:1px solid var(--line)}
+.scan-item:last-child{border-bottom:0}
+.scan-item:hover{background:var(--bg4)}
+.scan-item.weak{opacity:.6}
+/* 没有可预览页面的文件夹：照样能勾，只是淡一点，别和「疑似项目」混成一样 */
+.scan-item.plain{opacity:.82}
+.si-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+.si-name{font-size:11.5px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.si-meta{font-size:10px;color:var(--fg3)}
+.scan-note{padding:5px 8px;font-size:10px;color:var(--fg3);line-height:1.5}
+/* .add-panel input 是给文本框的（width:100%），复选框要单独还原 */
+.add-panel input[type=checkbox]{
+  width:auto;padding:0;margin:2px 0 0;background:none;border:0;border-radius:0;
+  accent-color:var(--acc);flex:none;
+}
+
+/* ③ 主区 */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--canvas);min-height:0}
+.view{flex:1;display:flex;flex-direction:column;min-height:0}
+
+.tabbar{
+  flex:none;display:flex;align-items:flex-end;gap:2px;height:34px;padding:0 8px;
+  background:var(--bg2);border-bottom:1px solid var(--line);overflow-x:auto;
+}
+.tab{
+  display:flex;align-items:center;gap:6px;padding:6px 11px;font-size:12px;color:var(--fg2);
+  border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;cursor:pointer;
+  white-space:nowrap;max-width:230px;
+}
+.tab:hover{color:var(--fg);background:var(--bg3)}
+.tab.on{background:var(--bg);color:var(--fg);border-color:var(--line);margin-bottom:-1px}
+.tab .tdot{width:6px;height:6px;border-radius:50%;background:var(--fg3);flex:none}
+.tab.on .tdot{background:var(--acc)}
+/* 实时预览（没建版本线）：点更弱，圆点用蓝色，跟有版本线的项目区分开 */
+.tab.live{color:var(--fg2)}
+.tab.live .tdot.live{background:var(--blue)}
+.tab-name{overflow:hidden;text-overflow:ellipsis}
+.tab-empty{color:var(--fg3);font-size:12px;padding:8px 4px}
+
+.crumbbar{
+  flex:none;display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;
+  background:var(--bg2);border-bottom:1px solid var(--line);
+  /* 极窄时按钮组（约 470px）比主区还宽：与其把「发布」顶出界，不如横向滚 */
+  overflow-x:auto;scrollbar-width:none;
+}
+.crumbbar::-webkit-scrollbar{display:none}
+.crumb{font-size:12px;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board-sub{font-size:11.5px;color:var(--fg3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumbbar > button{flex:none}
+/* 视角切换是一组整装的分段按钮：没有 flex:none 时窗口一窄整组被压瘪，
+   「桌面」会竖排成 桌/面 两个字（build 71 实测）。 */
+.viewport-switch{flex:none;display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.viewport-switch button{background:var(--bg3);color:var(--fg2);border:0;border-radius:0;padding:4px 10px;font-size:11.5px;white-space:nowrap}
+.viewport-switch button.on{background:var(--acc);color:#0f1a12;font-weight:600}
+
+/* 中台顶栏的模板开关，复用上面「视角切换」那套分段选择的样子。
+   右边多让出一点空：它管的是「换一种画法」，紧挨着的「刷新」管的是「重拉一次数据」，
+   贴在一起会让人以为是同一组按钮。（窄屏由 .crumb 自己省略，这组不缩。） */
+.tpl-switch{flex:none;margin-right:4px}
+
+.stage{flex:1;display:flex;min-height:0;position:relative}
+.empty{margin:auto;text-align:center;color:var(--fg3);line-height:2;font-size:13px}
+
+/* 文件夹看板：点文件夹先出的那一屏。它是「选」的界面，不是预览——
+   所以自己占一块滚动区，不让 iframe 的高度把它压变形。 */
+.dirboard{
+  flex:1;min-height:0;display:flex;flex-direction:column;
+  padding:16px 18px 14px;overflow:hidden;
+}
+.dirboard.hidden{display:none}
+.db-head{flex:none;padding-bottom:10px;border-bottom:1px solid var(--bg3)}
+.db-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;min-width:0}
+.db-count{flex:none;font-size:11.5px;font-weight:400;color:var(--fg3)}
+.db-count.warn{color:var(--warn,#c98)}
+.db-path{
+  margin-top:4px;font-size:11px;color:var(--fg3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.db-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+.db-filter{
+  flex:1 1 150px;min-width:120px;max-width:260px;background:var(--bg2);border:1px solid var(--bg4);
+  border-radius:6px;color:var(--fg);font-size:12px;padding:4px 8px;
+}
+/* 类型 / 排序的两组切换。用一排按钮而不是下拉：一眼看得见「HTML 只有 2 个」，
+   不用点开才知道自己该不该点。 */
+.db-seg{display:flex;flex:none;border:1px solid var(--bg4);border-radius:6px;overflow:hidden}
+.db-seg button{
+  display:flex;align-items:center;gap:4px;border:0;border-right:1px solid var(--bg4);
+  background:var(--bg2);color:var(--fg2);font-size:11.5px;padding:4px 9px;cursor:pointer;
+}
+.db-seg button:last-child{border-right:0}
+.db-seg button:hover{background:var(--bg3);color:var(--fg)}
+.db-seg button.on{background:var(--acc);color:#fff}
+.db-n{
+  font-size:10px;opacity:.75;background:var(--bg4);color:var(--fg2);
+  border-radius:999px;padding:0 5px;line-height:14px;
+}
+.db-seg button.on .db-n{background:rgba(0,0,0,.22);color:#fff;opacity:.85}
+/* 工具栏里的「← 文件夹名」：只在从看板点进预览后出现 */
+.board-back{
+  flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.board-back.hidden{display:none}
+.db-list{flex:1;min-height:0;overflow:auto;margin-top:10px;padding-right:4px}
+.db-row{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;
+  border:1px solid var(--bg3);border-radius:8px;background:var(--bg2);cursor:pointer;
+}
+.db-row:hover{border-color:var(--acc);background:var(--bg3)}
+.db-icon{flex:none;width:14px;text-align:center;color:var(--acc);font-size:11px}
+.db-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.db-name{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-meta{font-size:11px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-badge{
+  flex:none;font-size:10.5px;color:var(--fg2);border:1px solid var(--bg4);
+  border-radius:999px;padding:1px 7px;background:var(--bg3);
+}
+.db-badge.self{color:var(--acc);border-color:var(--acc)}
+.db-badge.dir{color:var(--fg2)}
+.db-badge.pic{color:#3fa7a0;border-color:#3fa7a0}
+.db-badge.file.k-html{color:var(--blue)}
+.db-empty{padding:20px;text-align:center;color:var(--fg3);font-size:12px}
+.db-foot{flex:none;padding-top:8px;font-size:11px;color:var(--fg3)}
+.empty span{font-size:11.5px}
+.empty-act{margin-top:14px}
+.frames{flex:1;display:flex;min-width:0}
+.frame-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-width:0}
+.frame-wrap iframe{
+  background:#fff;border:0;border-radius:8px;height:100%;width:100%;
+  box-shadow:0 6px 30px rgba(0,0,0,.5);transition:width .18s ease;
+}
+.frame-wrap[data-vp="tablet"] iframe{width:768px;max-width:100%}
+.frame-wrap[data-vp="mobile"] iframe{width:390px;max-width:100%;border-radius:14px}
+.compare-wrap{flex:1;display:flex;gap:10px;padding:12px;min-width:0}
+.cmp{flex:1;display:flex;flex-direction:column;min-width:0}
+.cmp-head{padding-bottom:6px}
+.cmp-head select{
+  background:var(--bg3);color:var(--fg);border:1px solid var(--line);
+  border-radius:6px;padding:3px 7px;font-size:11.5px;font-family:inherit;
+}
+.cmp iframe{flex:1;background:#fff;border:0;border-radius:8px;min-height:0}
+
+/* ④ 右侧属性面板 */
+.inspector{
+  width:var(--insp);flex:none;background:var(--bg2);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;overflow-y:auto;min-height:0;
+}
+.insp-head{
+  padding:9px 12px;font-size:11px;font-weight:700;color:var(--fg2);letter-spacing:.08em;
+  text-transform:uppercase;border-bottom:1px solid var(--line);
+  border-top:1px solid var(--line);position:sticky;top:0;background:var(--bg2);z-index:2;
+  display:flex;align-items:center;gap:6px;
+}
+.insp-head:first-child{border-top:0}
+.insp-body{padding:10px 12px;flex:none}
+.badge{
+  background:var(--acc2);color:#fff;border-radius:999px;padding:0 6px;
+  font-size:10px;font-weight:700;letter-spacing:0;
+}
+.props{padding:8px 12px 12px;display:flex;flex-direction:column;gap:1px}
+.prow{display:flex;align-items:baseline;gap:10px;padding:3px 0;font-size:12px}
+.pk{flex:none;width:64px;color:var(--fg3);font-size:11.5px}
+.pv{flex:1;min-width:0;color:var(--fg);word-break:break-all;font-size:12px}
+.pv.mono{font-family:ui-monospace,Menlo,monospace;font-size:11px}
+.pv.dim{color:var(--fg2)}
+
+/* 右栏 · 工作进程。右栏只有 336px，一天要塞下 日期 / 几个模型 / 量 / 动作 / 文件，
+   所以模型那行用横向条表示占比，其余信息各占一行往右缩进 */
+.tl-range{
+  background:var(--bg3);border:1px solid var(--line);border-radius:5px;color:var(--fg2);
+  font:inherit;font-size:10.5px;padding:1px 2px;
+}
+.tl-idle{font-size:11.5px;color:var(--fg3);padding:2px 0;line-height:1.5}
+.tl-sum{font-size:11px;color:var(--fg2);margin-bottom:6px}
+.tl-row{padding:6px 7px;margin:0 -7px;border-radius:6px;border-top:1px solid var(--line)}
+.tl-row:first-of-type{border-top:0}
+.tl-row.today{background:rgba(94,224,138,.1)}
+.tl-day{display:flex;align-items:baseline;gap:6px;font-size:12px}
+.tl-day b{font-family:ui-monospace,Menlo,monospace;font-weight:600}
+.tl-wd{font-size:10.5px;color:var(--fg3)}
+.tl-tag{
+  font-size:9.5px;padding:0 5px;border-radius:999px;
+  background:var(--acc);color:#fff;
+}
+.tl-mods{display:flex;flex-direction:column;gap:2px;margin:4px 0 0}
+/* 每个模型一条：底色是占比条（宽度由 JS 按 token 占比给），上面压文字 */
+.tl-mod{
+  position:relative;display:flex;align-items:center;gap:5px;
+  padding:1px 4px;border-radius:3px;font-size:11px;overflow:hidden;
+}
+.tl-mbar{position:absolute;left:0;top:0;bottom:0;background:var(--bg3);border-radius:3px}
+.tl-mname{
+  position:relative;flex:1;min-width:0;color:var(--fg);
+  font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.tl-mc{position:relative;flex:none;color:var(--fg2);font-size:10.5px}
+.tl-metrics{margin-top:4px;font-size:11px;color:var(--fg2)}
+.tl-do,.tl-files{
+  margin-top:2px;font-size:10.5px;color:var(--fg3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.tl-files{font-family:ui-monospace,Menlo,monospace}
+
+/* 右栏 · 版本线。inspector 只有 336px，一行里要塞下 版本号 / 时间 / 来源 / 变更 */
+.vl-idle{font-size:11.5px;color:var(--fg3);padding:2px 0;line-height:1.5}
+.vl-row{
+  display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;
+  padding:5px 7px;margin:0 -7px;border-radius:6px;cursor:pointer;font-size:12px;
+}
+.vl-row:hover{background:var(--bg3)}
+/* 当前正在看的那一版：整行点亮，左边那个小圆点也跟着亮 */
+.vl-row.on{background:rgba(94,224,138,.12)}
+.vl-row.on .vl-name{color:var(--acc);font-weight:600}
+.vl-mark{
+  flex:none;width:6px;height:6px;border-radius:50%;align-self:center;
+  background:var(--line);
+}
+.vl-mark.on{background:var(--acc)}
+.vl-name{flex:none;font-weight:500;font-family:ui-monospace,Menlo,monospace}
+.vl-tag{
+  flex:none;font-size:10px;padding:0 5px;border-radius:999px;
+  background:var(--bg3);color:var(--fg2);border:1px solid var(--line);
+}
+.vl-when{flex:none;font-size:11px;color:var(--fg2)}
+.vl-src{
+  flex:none;font-size:10px;color:var(--fg3);
+  border:1px solid var(--line);border-radius:4px;padding:0 4px;
+}
+/* 变更计数（~1 / +1 那串）撑到最右，版本号长短不一时右边缘才齐 */
+.vl-chg{flex:1;min-width:0;text-align:right;white-space:nowrap}
+.vl-note{
+  flex:1 0 100%;font-size:11px;color:var(--fg3);
+  padding-left:12px;word-break:break-all;
+}
+
+/* 右栏 · 完整度。inspector 只有 336px，三颗按钮要压窄才放得下 */
+.ana-seg{margin-bottom:8px}
+.ana-seg button{min-width:0;padding:3px 4px;font-size:11px}
+.ana-cfg{display:flex;align-items:center;gap:6px;margin:4px 0}
+.ana-cfg span{flex:none;width:34px;font-size:11px;color:var(--fg2)}
+.ana-cfg input{
+  flex:1;min-width:0;background:var(--bg3);border:1px solid var(--line);border-radius:6px;
+  color:var(--fg);padding:3px 7px;font-size:11.5px;font-family:inherit;
+}
+.ana-cfg input:focus{outline:none;border-color:var(--acc)}
+.ana-cfg-tip{font-size:10.5px;color:var(--fg3);margin:4px 0 6px;line-height:1.45}
+.ana-idle{font-size:11.5px;color:var(--fg3);padding:2px 0;line-height:1.5}
+.ana-err{font-size:11.5px;color:var(--del);line-height:1.5;margin:2px 0}
+.ana-score{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+.ana-score b{font-size:20px;line-height:1;min-width:28px}
+.ana-scorebar{flex:1;height:5px;border-radius:3px;background:var(--bg4);overflow:hidden}
+.ana-scorebar i{display:block;height:100%;border-radius:3px}
+.ana-scorebar.good i{background:var(--add)}
+.ana-scorebar.mid i{background:var(--mod)}
+.ana-scorebar.low i{background:var(--del)}
+.ana-sum{font-size:11.5px;color:var(--fg2);margin:2px 0 6px;line-height:1.5}
+.ana-item{padding:4px 0;border-top:1px solid var(--line)}
+.ana-item .ana-t{font-size:11.5px;display:flex;gap:6px;align-items:baseline}
+.ana-item .dot{flex:none;font-size:8px}
+.ana-item.st-ok .dot{color:var(--add)}
+.ana-item.st-warn .dot{color:var(--mod)}
+.ana-item.st-info .dot{color:var(--fg3)}
+.ana-item.st-bad .dot{color:var(--del)}
+.ana-item.st-bad .ana-t{color:var(--del)}
+.ana-item .ana-d{font-size:10.5px;color:var(--fg3);padding-left:14px;line-height:1.4;
+  word-break:break-all}
+.ana-meta{font-size:10.5px;color:var(--fg3);margin-top:6px}
+.props-empty{color:var(--fg3);font-size:11.5px;padding:6px 0}
+
+/* ⑤ 状态栏 */
+.statusbar{
+  height:var(--status);flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;
+  background:var(--bg2);border-top:1px solid var(--line);
+  font-size:11px;color:var(--fg3);
+  /* 底栏也是一行定高：窄窗时中间的路径省略，别折行顶破 */
+  white-space:nowrap;
+}
+#sbHome{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Android 外壳把原生的「⋯」贴在底栏右端（权限 / 重启 / 日志），
+   那是原生视图，网页只能把这块位置让出来，否则文字会被它压住。 */
+.is-android .statusbar{padding-right:50px}
+.sb-sep{opacity:.5}
+
+/* ==================================================== 变更徽章 */
+.c-add{color:var(--add);font-style:normal;font-weight:600}
+.c-mod{color:var(--mod);font-style:normal;font-weight:600}
+.c-del{color:var(--del);font-style:normal;font-weight:600}
+
+/* 新版本提示 */
+.newver{
+  position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:8;
+  display:flex;align-items:center;gap:8px;
+  background:#25301f;border:1px solid var(--acc);color:var(--fg);
+  padding:5px 7px 5px 13px;border-radius:999px;font-size:12px;
+  box-shadow:0 6px 24px rgba(0,0,0,.45);
+}
+/* 「改文字」的浮条：贴在预览底部。
+   底色用蓝（#4c9aff，和页面里那个编辑框同色），跟上面那条绿色「收版」提示
+   区分开——两条都在预览上方/下方时，颜色是唯一的区分线索。 */
+.webar{
+  position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;
+  display:flex;align-items:center;gap:10px;max-width:calc(100% - 40px);
+  background:#16212e;border:1px solid #4c9aff;color:var(--fg);
+  padding:6px 8px 6px 14px;border-radius:999px;font-size:12px;
+  box-shadow:0 8px 28px rgba(0,0,0,.5);
+}
+.webar #weHint{color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.we-count{flex:none;font-variant-numeric:tabular-nums;color:#8ab4f8;font-weight:600}
+.webar .mini,.webar .ghost-x{flex:none}
+.ghost-x{background:transparent;border:0;color:var(--fg3);padding:2px 7px;font-size:14px;line-height:1}
+.ghost-x:hover{color:var(--fg)}
+
+/* diff 抽屉 */
+.drawer{
+  position:absolute;right:0;top:0;bottom:0;width:min(760px,64%);z-index:9;
+  background:var(--bg2);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;box-shadow:-10px 0 30px rgba(0,0,0,.45);
+}
+.drawer-head{
+  display:flex;align-items:center;justify-content:space-between;flex:none;
+  padding:10px 12px;font-size:13px;font-weight:700;border-bottom:1px solid var(--line);
+}
+.diff-files{
+  display:flex;flex-wrap:wrap;gap:6px;padding:9px 12px;flex:none;
+  border-bottom:1px solid var(--line);max-height:112px;overflow-y:auto;
+}
+.dchip{
+  font-size:11px;padding:3px 9px;border-radius:999px;background:var(--bg3);
+  color:var(--fg2);border:1px solid var(--line);border-left-width:3px;
+  font-family:ui-monospace,Menlo,monospace;
+}
+.dchip.on{color:var(--fg);border-color:var(--acc)}
+.dchip.added{border-left-color:var(--add)}
+.dchip.modified{border-left-color:var(--mod)}
+.dchip.removed{border-left-color:var(--del)}
+/* 只读文件（只存在于版本快照里）：虚线边框 + 更淡的字，一眼能分出来 */
+.dchip.ro{color:var(--fg3);border-style:dashed}
+.diff-body{flex:1;overflow:auto;min-height:0}
+.diff-empty{padding:26px 14px;color:var(--fg3);font-size:12px;text-align:center;line-height:1.8}
+.diff-meta{
+  position:sticky;top:0;z-index:1;background:var(--bg2);border-bottom:1px solid var(--line);
+  padding:8px 12px;font-size:11px;color:var(--fg2);
+  font-family:ui-monospace,Menlo,monospace;word-break:break-all;
+}
+.diff-lines{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px 0 24px}
+.dl{display:flex}
+.dlno{flex:none;width:44px;text-align:right;padding-right:9px;color:var(--fg3);user-select:none}
+.dlsign{flex:none;width:14px;text-align:center;user-select:none}
+.dlt{flex:1;white-space:pre-wrap;word-break:break-all;padding-right:10px}
+.dl.add{background:rgba(63,185,80,.14)}
+.dl.add .dlsign{color:var(--add)}
+.dl.del{background:rgba(248,81,73,.13)}
+.dl.del .dlsign{color:var(--del)}
+.dl.ctx{color:var(--fg2)}
+.dfold{padding:2px 10px 2px 54px;color:var(--fg3);font-size:11px;background:var(--bg3)}
+
+/* ==================================================== 编辑器（手动改源码）
+   比差异抽屉宽得多：760px 里一行八十字的 HTML 全是折行，没法改。
+   它盖住整个预览区——此刻用户是在改这个页面，不是在看它。 */
+.drawer-head-r{display:flex;align-items:center;gap:8px;font-weight:400}
+.edit-drawer{width:min(1080px,88%)}
+.edit-files{
+  display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;flex:none;
+  border-bottom:1px solid var(--line);max-height:84px;overflow-y:auto;
+}
+.edit-body{flex:1;min-height:0;display:flex;overflow:hidden;background:var(--bg)}
+/* 行号和正文必须同字号、同行高、同 padding-top，否则滚两下就错位。
+   行号自己不做滚动逻辑，靠 scroll 事件把 scrollTop 抄过去。 */
+.edit-gutter{
+  flex:none;width:46px;padding:10px 7px 10px 0;text-align:right;
+  font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg3);
+  background:var(--bg2);border-right:1px solid var(--line);
+  overflow:hidden;user-select:none;white-space:pre;
+}
+#editText{
+  flex:1;min-width:0;border:0;outline:0;resize:none;padding:10px 14px;
+  background:transparent;color:var(--fg);
+  font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+  white-space:pre;overflow:auto;tab-size:2;
+}
+#editText[readonly]{color:var(--fg2);background:var(--bg2)}
+.edit-foot{
+  flex:none;padding:7px 12px;border-top:1px solid var(--line);
+  font-size:11px;color:var(--fg2);display:flex;flex-wrap:wrap;align-items:center;gap:2px;
+  min-height:30px;
+}
+.edit-dirty{font-size:11px;color:var(--mod)}
+.edit-ro{color:var(--fg3)}
+/* 没有改动时「保存」该明显是死的，否则每次都想点一下试试 */
+#editSave:disabled{opacity:.45;cursor:default}
+
+/* ==================================================== 批注 */
+.note-list{display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto}
+.note-item{background:var(--bg3);border-radius:6px;padding:7px 9px;font-size:12px;position:relative}
+.note-item .ntext{line-height:1.5;padding-right:14px}
+.note-item .nloc{color:var(--fg3);font-size:10.5px;margin-top:3px;word-break:break-all}
+.note-del{
+  position:absolute;right:4px;top:3px;background:transparent;border:0;
+  color:var(--fg3);cursor:pointer;font-size:13px;padding:0 3px;
+}
+.note-del:hover{color:var(--del)}
+.note-add{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.note-add textarea{
+  background:var(--bg3);border:1px solid var(--line);color:var(--fg);
+  border-radius:6px;padding:7px;font-size:12px;resize:vertical;width:100%;font-family:inherit;
+}
+.pick-hint{font-size:10.5px;color:var(--acc2);word-break:break-all}
+.pick-hint:empty{display:none}
+.tip{font-size:10.5px;color:var(--fg3);line-height:1.6;margin:8px 0 0}
+code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
+
+/* 提示词（右侧面板）——一条一个方框，勾掉的不删，只是变灰 */
+.prompt-list{display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto}
+.pr-row{
+  display:flex;gap:7px;align-items:flex-start;background:var(--bg3);
+  border-radius:6px;padding:6px 8px;font-size:11.5px;line-height:1.5;
+}
+.pr-row input{margin:2px 0 0;flex:none;cursor:pointer}
+.pr-t{flex:1;min-width:0;word-break:break-word}
+.pr-row.done .pr-t{color:var(--fg3);text-decoration:line-through}
+.pr-stamp{display:block;font-size:10px;color:var(--fg3);margin-top:2px;font-variant-numeric:tabular-nums}
+.pr-more{font-size:10.5px;color:var(--fg3);padding:2px 1px;cursor:pointer}
+.pr-more:hover{color:var(--fg2)}
+.pr-empty{color:var(--fg3);font-size:11.5px;padding:2px 1px}
+
+/* ==================================================== 中台看板 */
+.board-body{flex:1;display:flex;gap:12px;padding:12px;overflow:hidden;min-height:0}
+.board-col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.board-main{flex:1.35;min-width:0;overflow-y:auto}
+.board-side{flex:1;min-width:0;overflow-y:auto}
+.bsec{background:var(--bg2);border:1px solid var(--line);border-radius:9px;overflow:hidden;flex:none}
+.bsec-head{
+  padding:9px 12px;font-size:12px;font-weight:700;color:var(--fg);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;
+}
+.bsec-head .hint{font-size:10.5px;font-weight:400;color:var(--fg3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 窄窗口下标题和按钮会被挤成「提示 / 词」「收 / 起」这种竖排——两个都不许换行，
+   要挤就让中间的说明文字去挤（它有 ellipsis 兜着）。 */
+.bsec-head>.bsec-t{flex:none;white-space:nowrap}
+.bsec-head .mini,.pm-foot .mini{flex:none;white-space:nowrap}
+.bsec-head .badge{flex:none}
+
+.dot-live{width:7px;height:7px;border-radius:50%;background:var(--acc);flex:none}
+.dot-live.off{background:var(--fg3)}
+
+/* 指标带 */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:none}
+.kpi{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:9px 12px 10px;min-width:0}
+.kpi-k{font-size:10.5px;color:var(--fg3)}
+.kpi-v{font-size:23px;font-weight:700;line-height:1.15;letter-spacing:-.5px;margin:1px 0 2px;font-variant-numeric:tabular-nums}
+.kpi-sub{font-size:10.5px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi.warn .kpi-v,.kpi.warn .kpi-sub{color:var(--acc2)}
+.kpi.up .kpi-sub{color:var(--acc)}
+
+/* 「今日在动」条。为什么不跟上面四格并排成第 5 张卡：
+   指标带在窄窗口里一格只有 100px，五格会把「近 7 天收版」挤成两行；
+   横条按文字流排，多宽都不打架。
+   它和那四格**不是同一把尺子**：它们数收了几版，这条数文件动了多少，所以视觉上也分开。
+   `display:block` 是故意的——flex 那一版在 350px 主列里把「8.7 GB」拆了行，
+   而一段普通文字到了边上自然会换行。 */
+.kpi-act{
+  display:block;margin-top:10px;padding:7px 12px;line-height:1.75;
+  border:1px solid var(--line);border-radius:9px;background:var(--bg2);
+  font-size:11.5px;color:var(--fg2);flex:none;
+}
+.kpi-act-k{color:var(--fg3);font-size:10.5px;margin-right:4px}
+.kpi-act b{color:var(--fg);font-size:13px;font-variant-numeric:tabular-nums}
+.kpi-act-note{color:var(--fg3);font-size:10.5px}
+
+/* 漏斗 + 转化：纵向排。两个并排的话，左边卡片只有 300px，
+   40% 宽的漏斗条连「反馈闭过环」都放不下，只能看到省略号。 */
+.brow{display:flex;flex-direction:column;gap:12px;min-width:0;flex:none}
+.bsec-half{flex:none;width:100%;min-width:0}
+
+/* 推进漏斗：条形由宽到窄，宽度就是「还剩多少」 */
+.funnel{padding:11px 12px;display:flex;flex-direction:column;gap:6px}
+.fn-row{display:flex;align-items:center;gap:8px;min-width:0}
+.fn-bar{
+  height:26px;border-radius:5px;display:flex;align-items:center;gap:8px;padding:0 9px;
+  min-width:0;color:var(--onacc,#0f1a12);font-size:11.5px;font-weight:700;
+  transition:width .2s;white-space:nowrap;
+}
+.fn-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fn-n{font-variant-numeric:tabular-nums}
+.fn-p{width:34px;flex:none;text-align:right;font-size:11px;color:var(--fg3);font-variant-numeric:tabular-nums}
+
+/* 阶段转化 */
+.conv{padding:11px 12px;display:flex;flex-direction:column;gap:10px}
+.cv-top{display:flex;align-items:baseline;justify-content:space-between;font-size:11.5px;color:var(--fg2)}
+.cv-top b{font-size:13px;font-variant-numeric:tabular-nums}
+.cv-top b.good{color:var(--acc)}
+.cv-top b.mid{color:var(--mod)}
+.cv-top b.bad{color:var(--acc2)}
+.cv-bar{height:5px;border-radius:3px;background:var(--bg4);overflow:hidden;margin:4px 0 3px}
+.cv-bar i{display:block;height:100%;border-radius:3px;background:var(--fg3);transition:width .2s}
+.cv-bar i.good{background:var(--acc)}
+.cv-bar i.mid{background:var(--mod)}
+.cv-bar i.bad{background:var(--acc2)}
+.cv-sub{font-size:10.5px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 项目跟进表 —— 原来卡片墙 + 独立热力条的信息，一行说完 */
+.ft-head,.ft-row{
+  display:grid;gap:8px;align-items:center;padding:0 12px;
+  grid-template-columns:minmax(88px,1.5fr) 104px 76px 74px 130px 50px;
+}
+.ft-head{height:26px;font-size:10.5px;color:var(--fg3);background:var(--bg3);border-bottom:1px solid var(--line)}
+.ft-row{height:34px;font-size:11.5px;border-bottom:1px solid var(--line);cursor:pointer}
+.ft-row:last-child{border-bottom:0}
+.ft-row:hover{background:var(--bg3)}
+.ft-name{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 名字后面那个小绿数字 = 这个项目还有几条没做的提示词 */
+.pm-badge{
+  flex:none;font-style:normal;font-size:9.5px;font-weight:700;line-height:14px;
+  color:var(--acc);background:rgba(94,224,138,.14);border-radius:999px;padding:0 5px;
+}
+.ft-dim{color:var(--fg3)}
+.ft-num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* 状态标签：颜色就是优先级，暖色=该你动手，蓝色=在等，绿色=清了 */
+.st{font-style:normal;font-size:10.5px;font-weight:700;border-radius:4px;padding:2px 7px;white-space:nowrap}
+.st-act{background:rgba(255,90,60,.16);color:#ff8f78}
+.st-idle{background:rgba(210,153,34,.16);color:#e0b552}
+.st-wait{background:rgba(106,168,255,.16);color:#8ab6ff}
+.st-new,.st-ok{background:var(--bg4);color:var(--fg3)}
+.st-done{background:rgba(94,224,138,.14);color:var(--acc)}
+
+/* 版本节奏（迷你热力条） */
+.heatmini{display:flex;align-items:flex-end;gap:2px;height:18px;min-width:0;overflow:hidden}
+.heatmini .hb{display:block;flex:0 0 auto;width:5px;min-width:5px;max-width:5px;height:4px;border-radius:1.5px}
+.heatmini .hb.l1{background:rgba(94,224,138,.28);height:7px}
+.heatmini .hb.l2{background:rgba(94,224,138,.5);height:10px}
+.heatmini .hb.l3{background:rgba(94,224,138,.75);height:14px}
+.heatmini .hb.l4{background:var(--acc);height:18px}
+.heatnone{font-style:normal;color:var(--fg3);font-size:11px}
+.heatempty{color:var(--fg3);font-size:11.5px;padding:4px 0}
+.pendmore{font-size:10.5px;color:var(--fg3);padding:2px 2px 0;text-align:center}
+
+/* 版本来源环形图 */
+.donut-wrap{display:flex;align-items:center;gap:14px;padding:11px 12px}
+.dn{flex:none;display:block}
+.dn-total{fill:var(--fg);font:700 15px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.dn-unit{fill:var(--fg3);font:9px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.dn-legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.dn-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--fg2);min-width:0}
+.dn-item i{width:7px;height:7px;border-radius:2px;flex:none}
+.dn-k{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dn-item b{font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.dn-p{width:30px;text-align:right;color:var(--fg3);font-variant-numeric:tabular-nums}
+
+/* 待办（原「待回 AI 清单」） */
+.pending{padding:9px 11px;display:flex;flex-direction:column;gap:7px}
+.pendrow{
+  display:flex;align-items:flex-start;gap:9px;background:var(--bg3);
+  border:1px solid var(--line);border-radius:7px;padding:8px 10px;
+}
+.pendtag{
+  flex:none;font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;margin-top:1px;
+}
+.pendtag.notes{background:rgba(106,168,255,.18);color:var(--blue)}
+.pendtag.feedback{background:rgba(210,153,34,.18);color:var(--mod)}
+.pendtag.done{background:rgba(94,224,138,.16);color:var(--acc)}
+.pendtag.prompt{background:rgba(94,224,138,.14);color:var(--acc)}
+.pendbody{flex:1;min-width:0}
+.pendbody b{font-size:12px}
+.pendsub{font-size:10.5px;color:var(--fg3);margin-top:2px;word-break:break-all}
+.pendempty{color:var(--fg3);font-size:11.5px;padding:3px 1px}
+
+/* 提示词：看板上一次写给多个项目 */
+.pm{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.pm.hidden{display:none}
+.pm textarea{
+  background:var(--bg3);border:1px solid var(--line);color:var(--fg);border-radius:6px;
+  padding:8px 9px;font-size:12px;line-height:1.6;resize:vertical;min-height:56px;
+  width:100%;font-family:inherit;
+}
+.pm textarea:focus{outline:0;border-color:var(--acc)}
+.pm-picks{display:flex;flex-wrap:wrap;gap:5px;max-height:96px;overflow-y:auto}
+.pm-chip{
+  display:flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--line);
+  border-radius:999px;padding:3px 9px 3px 7px;font-size:11px;color:var(--fg2);cursor:pointer;
+  user-select:none;white-space:nowrap;max-width:170px;
+}
+.pm-chip:hover{border-color:var(--fg3);color:var(--fg)}
+.pm-chip.on{background:rgba(94,224,138,.12);border-color:rgba(94,224,138,.45);color:var(--acc)}
+.pm-chip input{margin:0;cursor:pointer}
+.pm-chip span{overflow:hidden;text-overflow:ellipsis}
+.pm-chip .pm-n{font-size:9.5px;color:var(--mod);font-weight:700}
+.pm-foot{display:flex;align-items:center;gap:6px}
+.pm-hint{font-size:10.5px;color:var(--fg3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 动态流 */
+.feed{padding:8px 11px;display:flex;flex-direction:column;max-height:420px;overflow-y:auto}
+.feedrow{display:flex;gap:9px;padding:5px 0;border-bottom:1px solid #232628;font-size:11.5px}
+.feedrow:last-child{border-bottom:0}
+.feedtime{flex:none;width:74px;color:var(--fg3);font-family:ui-monospace,Menlo,monospace;font-size:10px;white-space:nowrap}
+.feedtxt{flex:1;min-width:0;color:var(--fg2)}
+.feedtxt b{color:var(--fg);font-weight:600}
+.feedtxt .vb{color:var(--acc);font-weight:600;font-family:ui-monospace,Menlo,monospace}
+.feedempty{color:var(--fg3);font-size:11.5px;padding:4px 1px}
+
+/* ==================================================== toast / modal */
+.toast{
+  position:fixed;left:50%;bottom:44px;transform:translateX(-50%);
+  background:var(--acc);color:#0f1a12;padding:8px 15px;border-radius:8px;
+  font-size:12.5px;font-weight:600;z-index:99;box-shadow:0 4px 20px rgba(0,0,0,.4);
+}
+.modal{
+  position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;
+  align-items:center;justify-content:center;z-index:100;
+}
+.modal-box{background:var(--bg2);border:1px solid var(--line);border-radius:10px;width:min(560px,92vw);overflow:hidden}
+.modal-head{padding:12px 14px;font-weight:700;border-bottom:1px solid var(--line);font-size:13.5px}
+.modal-body{padding:14px}
+.prompt-box{
+  background:var(--bg3);border:1px solid var(--line);border-radius:6px;
+  padding:11px;font-size:12.5px;line-height:1.7;user-select:all;
+}
+.file-line{font-size:10.5px;color:var(--fg3);margin-top:8px;word-break:break-all}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+
+/* 页内弹窗（确认 / 输入）——不用系统 confirm/prompt，原因见 app.js 顶部注释 */
+.dlg-box{width:min(420px,92vw)}
+.dlg-msg{font-size:12.5px;line-height:1.75;color:var(--fg2);white-space:pre-line;word-break:break-word}
+.dlg-input{
+  width:100%;margin-top:11px;background:var(--bg3);color:var(--fg);
+  border:1px solid var(--line);border-radius:6px;padding:7px 9px;
+  font-size:12.5px;font-family:inherit;
+}
+.dlg-input:focus{outline:none;border-color:var(--acc)}
+/* 多字段表单（uiForm）：一行一个「标签 + 输入框」 */
+.dlg-field{display:block;margin-top:11px}
+.dlg-field:first-of-type{margin-top:0}
+.dlg-label{
+  display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--fg3);margin-bottom:4px;
+}
+.dlg-field .dlg-input{margin-top:0}
+/* 版本属性里的「谁写的」：值 + 来源标签 + 一个小按钮 */
+.who-val{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.who-tag{font-size:10.5px;color:var(--fg3)}
+.who-tag.manual{color:var(--acc)}
+/* 「用过的模型」明细：一行一个模型 + 占比条 */
+.whod{display:flex;flex-direction:column;gap:6px;font-size:12px}
+.whod-row{display:flex;align-items:center;gap:8px}
+.whod-name{flex:0 0 40%;color:var(--fg);word-break:break-all}
+.whod-bar{flex:1;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.whod-bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.whod-num{flex:0 0 auto;color:var(--fg3);font-size:11px}
+.whod-meta{margin-top:8px;font-size:11.5px;color:var(--fg2)}
+.whod-doc{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--fg3);word-break:break-all}
+/* 删除确认弹窗里「里面有什么」的原样清单 */
+.del-path{margin-top:4px;font-size:11px;color:var(--fg3);word-break:break-all}
+.del-list{
+  max-height:168px;overflow:auto;margin-top:8px;padding:8px 10px;
+  background:var(--bg3);border:1px solid var(--line);border-radius:6px;
+  font-size:11.5px;line-height:1.7;color:var(--fg2);word-break:break-all;
+}
+.del-more{margin-top:6px;font-size:11px;color:var(--fg3)}
+button.mini.primary.danger{background:var(--del);border-color:var(--del);color:#fff}
+button.mini.primary.danger:hover{border-color:var(--del);filter:brightness(1.12)}
+
+/* ==================================================== 拖入遮罩 */
+.drop-overlay{
+  position:fixed;inset:0;z-index:80;background:rgba(11,13,14,.72);
+  display:flex;align-items:center;justify-content:center;
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.drop-box{
+  width:min(520px,86vw);padding:30px 30px 24px;text-align:center;
+  border:2px dashed var(--acc);border-radius:16px;background:var(--bg2);
+}
+.drop-title{font-size:16px;font-weight:700;color:var(--acc)}
+.drop-sub{margin-top:7px;font-size:12px;color:var(--fg3)}
+.drop-bar{margin-top:16px;height:4px;border-radius:2px;background:var(--bg4);overflow:hidden}
+.drop-bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .18s linear}
+.drop-list{
+  margin-top:14px;max-height:150px;overflow:auto;text-align:left;
+  font-size:11px;color:var(--fg3);line-height:1.8;word-break:break-all;
+}
+
+/* ==================================================== 设置（仿 Obsidian） */
+body.set-mode .sidebar,body.set-mode .inspector{display:none}
+.set-wrap{flex:1;display:flex;min-height:0}
+.set-side{
+  width:232px;flex:none;background:var(--bg2);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0;
+}
+.set-search{padding:14px 14px 12px;border-bottom:1px solid var(--line)}
+.set-search input{
+  width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);
+  border-radius:6px;padding:6px 9px 6px 28px;font-size:12px;font-family:inherit;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7075' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='M21 21l-4.35-4.35'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:8px center;
+}
+.set-search input:focus{outline:none;border-color:var(--acc)}
+.set-nav{flex:1;overflow-y:auto;padding:8px 10px}
+.set-nav button{
+  width:100%;text-align:left;background:transparent;border:0;border-radius:6px;
+  padding:7px 10px 7px 8px;color:var(--fg2);font-size:12.5px;font-family:inherit;cursor:pointer;
+  display:flex;align-items:center;gap:9px;
+}
+.set-nav button:hover{background:var(--bg3);border:0}
+.set-nav button.on{background:var(--bg4);color:var(--fg);font-weight:600}
+.set-nav button svg{width:16px;height:16px;flex:none;opacity:.85}
+/* 「插件」分类下的二级列表：一行一个插件，点它跳到右边对应的行 */
+.set-subnav{margin:2px 0 0 14px;padding-left:8px;border-left:1px solid var(--line)}
+.set-nav .set-subnav button{
+  padding:5px 8px;font-size:12px;color:var(--fg3);gap:7px;font-weight:400;
+}
+.set-nav .set-subnav button:hover{color:var(--fg);background:var(--bg3)}
+.set-subnav .dot{
+  width:5px;height:5px;border-radius:50%;background:var(--acc);flex:none;opacity:.9;
+}
+.set-subnav .dot.off{background:var(--fg3);opacity:.45}
+/* 从二级列表跳过来时闪一下，否则滚动之后不知道看哪一行 */
+.set-card .set-row.flash{animation:setflash 0.9s ease-out}
+@keyframes setflash{
+  0%{background:var(--bg4);box-shadow:inset 2px 0 0 var(--acc)}
+  100%{background:transparent;box-shadow:inset 2px 0 0 transparent}
+}
+.set-side-foot{padding:10px;border-top:1px solid var(--line)}
+
+.set-main{flex:1;min-width:0;overflow-y:auto;background:var(--bg)}
+.set-body{max-width:760px;margin:0 auto;padding:28px 30px 80px}
+.set-h{font-size:20px;font-weight:700;margin:0 0 4px}
+.set-lead{font-size:12px;color:var(--fg3);margin-bottom:18px;line-height:1.7}
+.set-group{margin-bottom:26px}
+.set-section-t{
+  font-size:13px;font-weight:700;color:var(--fg);
+  margin-bottom:10px;padding-left:2px;
+}
+.set-card{
+  background:var(--bg2);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  margin-bottom:16px;
+}
+.set-card .set-row{display:flex;align-items:center;gap:16px;padding:12px 14px}
+.set-card .set-row+.set-row{border-top:1px solid var(--line)}
+.set-card .set-row:hover{background:var(--bg3)}
+.set-card .set-row.hl{background:var(--bg4);box-shadow:inset 2px 0 0 var(--mod)}
+.set-name{flex:1;min-width:0}
+.set-name .t{font-size:13px;font-weight:600;color:var(--fg)}
+.set-name .d{font-size:11.5px;color:var(--fg3);line-height:1.65;margin-top:3px}
+/* 说明里的 **加粗** 和 `代码`（mdInline 渲染出来的），以前是原样露星号 */
+.set-name .d b,.set-lead b{color:var(--fg2);font-weight:600}
+.set-name .d code,.set-lead code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;
+  padding:1px 4px;border-radius:4px;background:var(--bg3);color:var(--fg2);
+}
+.set-ctl{flex:none;display:flex;align-items:center;gap:6px}
+.set-ctl input[type=text],.set-ctl input[type=number]{
+  width:230px;background:var(--bg);color:var(--fg);border:1px solid var(--line);
+  border-radius:6px;padding:5px 9px;font-size:12px;font-family:inherit;
+}
+.set-ctl input:focus{outline:none;border-color:var(--acc)}
+.set-ctl select{
+  background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;
+  padding:5px 8px;font-size:12px;font-family:inherit;min-width:130px;
+}
+.set-ctl select:focus{outline:none;border-color:var(--acc)}
+.set-unit{font-size:11px;color:var(--fg3)}
+.set-static{font-size:12px;color:var(--fg2)}
+.set-kv{display:flex;flex-direction:column;gap:6px;font-size:12px}
+
+/* 开关 */
+.sw{
+  position:relative;width:38px;height:21px;border-radius:11px;flex:none;cursor:pointer;
+  background:var(--bg4);border:1px solid var(--line);transition:background .15s;
+}
+.sw::after{
+  content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;
+  background:var(--fg2);transition:transform .15s,background .15s;
+}
+.sw.on{background:var(--acc);border-color:var(--acc)}
+.sw.on::after{transform:translateX(17px);background:var(--onacc,#0f1a12)}
+
+/* 设置 → 插件：「左栏」小标。按下 = 这个插件占一个左侧图标位。
+   和右边的主开关是两个独立的选择：插件开着但不占左栏，就只从开始菜单进。 */
+.railflag{
+  font:inherit;font-size:11px;line-height:1;padding:5px 9px;border-radius:6px;cursor:pointer;
+  flex:none;background:var(--bg);color:var(--fg3);border:1px solid var(--line);
+  transition:background .15s,color .15s,border-color .15s;
+}
+.railflag:hover{color:var(--fg);border-color:var(--acc)}
+.railflag.on{background:var(--bg4);color:var(--acc);border-color:var(--acc)}
+.railflag.dim{opacity:.4;cursor:not-allowed}
+.railflag.dim:hover{border-color:var(--line);color:var(--fg3)}
+
+/* 紧凑模式：把各种纵向留白压一圈（设置在 advanced 里可直接切换验证） */
+body.dense .trow{min-height:20px;padding:2px 10px 2px 8px}
+body.dense .side-head{padding:6px 12px}
+body.dense .tree-node.ver .trow{min-height:18px}
+body.dense .set-row{padding:8px 10px}
+body.dense .prop-row{padding:5px 12px}
+
+/* ==================================================== 发布面板 */
+.pub-box{width:min(980px,96vw);height:min(760px,92vh);display:flex;flex-direction:column}
+#pubModal .modal-head{display:flex;align-items:center;gap:10px}
+.pub-src{font-size:11px;font-weight:400;color:var(--fg3);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ghost-x{background:transparent;border:0;color:var(--fg3);font-size:15px;line-height:1;padding:2px 6px}
+.ghost-x:hover{color:var(--fg)}
+.primary-ghost{border-color:var(--acc);color:var(--acc)}
+.primary-ghost:hover{border-color:var(--acc);background:rgba(94,224,138,.12)}
+.pub-body{flex:1;display:flex;min-height:0;overflow:hidden}
+.pub-col{min-width:0;overflow-y:auto;padding:14px 16px}
+.pub-ctl{width:398px;flex:none;border-right:1px solid var(--line)}
+.pub-view{flex:1;display:flex;flex-direction:column;padding:0}
+.pub-preview{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--bg2)}
+.pv-head{
+  display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);
+  font-size:11px;color:var(--fg3);flex:none;
+}
+.pv-head .spacer{flex:1}
+#pubFrame{flex:1;width:100%;border:0;background:#fff}
+.pb-sec{margin-bottom:18px}
+.pb-t{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg3);margin-bottom:7px;display:flex;gap:8px;align-items:center}
+.pb-cnt{letter-spacing:0;text-transform:none}
+.pb-hint{font-size:11px;color:var(--fg3);line-height:1.65;margin-top:6px}
+.seg{display:flex;gap:5px;flex-wrap:wrap}
+.seg button{flex:1;min-width:96px}
+.seg button.on{background:var(--bg4);border-color:var(--acc);color:var(--acc);font-weight:600}
+.seg.tall button{padding:9px 6px}
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.th-card{
+  text-align:left;padding:8px 9px;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg2);cursor:pointer;display:flex;flex-direction:column;gap:5px;
+}
+.th-card:hover{border-color:#45494d}
+.th-card.on{border-color:var(--acc);background:var(--bg4)}
+.th-sw{display:flex;gap:3px}
+.th-sw i{width:16px;height:16px;border-radius:4px;border:1px solid rgba(255,255,255,.14);display:block}
+.th-nm{font-size:12px;font-weight:600;color:var(--fg)}
+.th-bl{font-size:10.5px;color:var(--fg3);line-height:1.5}
+.pb-path{display:flex;align-items:center;gap:8px;margin-top:8px}
+.pb-path span{
+  flex:1;min-width:0;font-size:11px;color:var(--fg3);background:var(--bg3);
+  border:1px solid var(--line);border-radius:6px;padding:5px 8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.pb-opt{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--fg2);margin-bottom:8px}
+.pb-opt input{accent-color:var(--acc)}
+.pb-input{
+  width:100%;background:var(--bg3);color:var(--fg);border:1px solid var(--line);
+  border-radius:6px;padding:6px 9px;font-size:12px;font-family:inherit;
+}
+.pb-input:focus{outline:none;border-color:var(--acc)}
+.pb-list{
+  max-height:150px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg2);padding:6px 8px;
+}
+.pb-item{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:3px 0}
+.pb-item .k{
+  flex:none;font-size:9.5px;letter-spacing:.06em;padding:1px 6px;border-radius:999px;
+  border:1px solid var(--line);color:var(--fg3);
+}
+.pb-item .k.page{color:var(--acc);border-color:rgba(94,224,138,.4)}
+.pb-item .k.index{color:var(--blue);border-color:rgba(106,168,255,.4)}
+.pb-item .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg2)}
+.pb-item .s{flex:none;color:var(--fg3);font-size:10.5px}
+.pb-warn{margin-top:8px;font-size:11px;color:var(--mod);line-height:1.7}
+.pub-foot-tip{font-size:11px;color:var(--fg3);align-self:center;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 选文件夹（给「改位置 / 浏览」用） */
+.pick-box{width:min(520px,92vw)}
+.pick-cur{font-size:11px;color:var(--fg3);margin-bottom:8px;word-break:break-all}
+.pick-list{max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:7px;background:var(--bg2)}
+.pick-item{padding:7px 11px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--line)}
+.pick-item:last-child{border-bottom:0}
+.pick-item:hover{background:var(--bg3);color:var(--acc)}
+.pick-item.up{color:var(--fg3)}
+
+/* ==================================================== 窄屏（手机） */
+@media (max-width:900px){
+  :root{--side:100%;--insp:100%}
+  .app{flex-direction:column;overflow-y:auto}
+  .rail{width:100%;flex-direction:row;height:44px;padding:0 8px;border-right:0;border-bottom:1px solid var(--line)}
+  .rail-sp{flex:1}
+  .rail-bot{flex-direction:row;border-top:0;padding:0;margin:0;border-left:1px solid var(--line);padding-left:4px}
+  .rail-brand{margin:0 6px 0 0}
+  .start-menu{left:8px;top:52px}
+  .sidebar{width:100%;max-height:36vh;border-right:0;border-bottom:1px solid var(--line)}
+  .main{min-height:56vh}
+  .inspector{width:100%;border-left:0;border-top:1px solid var(--line);max-height:none}
+  .board-body{flex-direction:column;overflow-y:auto}
+  .board-main,.board-side{overflow:visible}
+  .drawer{width:100%}
+  .statusbar{font-size:10px}
+
+  /* 设置页在手机上：左边那 232px 的导航会吃掉大半屏，右边只剩 160dp，
+     而 .set-ctl 里原生 select 的宽度是按最长选项撑开的、flex:none，
+     于是标签被压到几乎 0 宽 —— 中文就变成一字一行。改成导航横滑 + 控件另起一行。 */
+  .set-wrap{flex-direction:column}
+  .set-side{width:100%;max-height:none;border-right:0;border-bottom:1px solid var(--line)}
+  .set-nav{
+    flex:none;display:flex;flex-direction:row;gap:6px;
+    overflow-x:auto;overflow-y:hidden;padding:6px 8px;
+  }
+  .set-nav button{width:auto;flex:none;white-space:nowrap;padding:6px 10px}
+  .set-subnav{display:none}
+  .set-side-foot{padding:8px}
+  .set-body{padding:18px 16px 64px}
+  .set-card .set-row{flex-direction:column;align-items:stretch;gap:9px}
+  .set-ctl{flex:none;justify-content:flex-start;flex-wrap:wrap}
+  .set-ctl select,.set-ctl input[type=text],.set-ctl input[type=number]{width:100%;max-width:none}
+
+  /* 底栏在手机上一行放不下三样东西，最后那个 span 会被压到一字宽（「设置」竖排）。
+     路径那一整条是给调试看的，手机上直接不要；剩下的各占一份，超了就省略。 */
+  .statusbar>span{flex:none;white-space:nowrap}
+  .statusbar #sbHome,.statusbar .sb-sep{display:none}
+  .statusbar #sbCur{overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+}
+
+/* ==================================================== 项目日历（中台第三套模板） */
+/*
+   一格一天，格里横条 = 那天动过的项目，横条右端那个圆圈 = 当天改了几个文件。
+   颜色只认项目（由 id 哈希定），不用来表示多少 —— 这里没有价格，红绿没有意义。
+*/
+.pcal-host{flex:1;min-height:0;overflow:auto;padding:10px 12px 12px;display:flex;flex-direction:column}
+.pcal{flex:1;min-height:520px;display:flex;flex-direction:column;gap:8px}
+
+.pcal-top{display:flex;align-items:center;gap:10px;flex:none;padding:0 2px}
+.pcal-title{font-size:15px;font-weight:700;letter-spacing:.02em}
+.pcal-sub{font-size:11px;color:var(--fg3)}
+.pcal-sub.bad{color:var(--del)}
+.pcal-hint{font-size:10.5px;color:var(--fg3);opacity:.8}
+.pcal-btn{
+  background:var(--bg2);color:var(--fg2);border:1px solid var(--line);border-radius:6px;
+  height:24px;min-width:26px;padding:0 7px;font-size:12px;line-height:1;
+  cursor:pointer;font-family:inherit;
+}
+.pcal-btn:hover{background:var(--bg3);color:var(--fg)}
+.pcal-btn-today{font-size:11px}
+
+.pcal-wd{flex:none;display:grid;grid-template-columns:repeat(7,1fr);gap:1px}
+.pcal-wd span{
+  text-align:center;font-size:10.5px;color:var(--fg3);letter-spacing:.08em;padding:2px 0 4px;
+}
+
+.pcal-grid{
+  flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,1fr);
+  grid-auto-rows:1fr;gap:1px;background:var(--line);
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;
+}
+.pcal-empty{
+  grid-column:1 / -1;grid-row:1 / -1;display:flex;align-items:center;justify-content:center;
+  background:var(--bg2);color:var(--fg3);font-size:12px;
+}
+.pcal-cell{
+  background:var(--bg2);padding:5px 6px 6px;display:flex;flex-direction:column;gap:3px;
+  min-width:0;min-height:74px;overflow:hidden;cursor:pointer;transition:background .12s;
+}
+.pcal-cell:hover{background:var(--bg3)}
+.pcal-cell.out{background:var(--bg);opacity:.4;cursor:default}
+.pcal-cell.today{box-shadow:inset 0 0 0 1px var(--acc)}
+/* 右栏正摊开着的那一天。比「今天」重一档：两者会同时出现（今天被点开），
+   那时要说的是「我在看这一天」。 */
+.pcal-cell.sel{box-shadow:inset 0 0 0 2px var(--acc);background:var(--bg3)}
+
+.pcal-cd{display:flex;align-items:center;gap:5px;flex:none}
+.pcal-cd b{font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums}
+.pcal-cell.today .pcal-cd b{color:var(--acc);font-weight:700}
+.pcal-now{
+  font-style:normal;font-size:9px;padding:0 3px;border-radius:3px;
+  background:var(--acc);color:#0f1a12;font-weight:700;
+}
+.pcal-sum{margin-left:auto;font-size:9.5px;color:var(--fg3);font-variant-numeric:tabular-nums}
+
+.pcal-bars{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
+.pcal-b{
+  display:flex;align-items:center;gap:4px;min-width:0;height:17px;
+  padding:0 2px 0 5px;border-radius:4px;
+  background:var(--pcbg);border-left:2px solid var(--pc);
+}
+/* 横条里那个文字块。默认一行；「两级」模式下变成两行（大类在上、项目在下），
+   所以这里用 column —— 单行时它就是「一行」，两种模式共用一套布局。 */
+.pcal-b-txt{
+  flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;
+}
+.pcal-b-n{
+  min-width:0;font-size:10.5px;color:var(--fg2);line-height:1.2;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* 「两级」模式的大类名：一行更暗更小的字。
+   **不跟项目名挤一行**：一格才一百来像素，`行业研究 / 意大利章鱼…` 一行放的结果是
+   两边都只剩三个字，反而认不出是谁。 */
+.pcal-b-up{
+  min-width:0;font-style:normal;font-size:8.5px;color:var(--fg3);line-height:1;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* 两行横条：高度交给内容，别定死 17px —— 定死了第二行会被裁掉。
+   行高压到最低：一格塞得下几条是这一屏的硬约束（`fitBars` 按 23px 一条倒算）。 */
+.pcal-b.two{
+  height:auto;min-height:21px;padding-top:0;padding-bottom:0;gap:3px;
+}
+.pcal-b.two .pcal-b-txt{gap:1px}
+.pcal-b.two .pcal-b-n{font-size:10px;line-height:1.1}
+/* 右端那个圆圈：当天这个项目改了几个文件（去重后的） */
+.pcal-b-v{
+  flex:none;min-width:15px;height:15px;padding:0 3px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:9.5px;font-weight:700;line-height:1;
+  color:var(--pc);border:1px solid var(--pc);background:var(--bg);
+  font-variant-numeric:tabular-nums;
+}
+.pcal-more{font-size:9.5px;color:var(--fg3);padding-left:6px}
+
+.pcal-foot{
+  flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+  padding:2px 2px 0;font-size:10.5px;color:var(--fg3);
+}
+.pcal-lg{display:inline-flex;align-items:center;gap:5px}
+.pcal-lg i{width:8px;height:8px;border-radius:2px;flex:none}
+/* 图例里的大类名：和横条上同一套说法，但更淡，别把项目名压过去 */
+.pcal-lg i.pcal-lg-up{width:auto;height:auto;border-radius:0;color:var(--fg3);font-style:normal}
+.pcal-lg i.pcal-lg-up::after{content:' /'}
+/* 「未导入」要写出来，不能只靠颜色深浅区分：颜色在这张图里只表示「哪个项目」，
+   多给一档灰就等于暗示「这是个次要项目」，而它根本不是项目。 */
+.pcal-tag{
+  font-style:normal;font-size:10px;line-height:1;padding:2px 4px;border-radius:3px;
+  color:var(--fg3);border:1px solid var(--line);white-space:nowrap;
+}
+.pcal-dim{color:var(--fg3);opacity:.75}
+
+@media (max-width:900px){
+  .pcal{min-height:0}
+  .pcal-cell{min-height:56px;padding:3px 4px}
+  .pcal-b{height:14px}
+  .pcal-b-n{font-size:9.5px}
+  .pcal-hint{display:none}
+  /* 头一行在手机上放不下「标题 + 合计 + 三个按钮」：
+     标题和按钮各占一行，合计挪到第二行独占，别再让「今天」被拆成两个字。 */
+  .pcal-top{flex-wrap:wrap;row-gap:6px}
+  .pcal-title{font-size:13px;white-space:nowrap}
+  .pcal-sub{order:9;flex-basis:100%;font-size:10px}
+  .pcal-btn{white-space:nowrap}
+}
+
+/* 手机竖屏：七列一格只剩 50px 上下，项目名只能显示成「安…」，
+   留着反而把圆圈挤到看不见。名字交给下面那行图例认色，
+   格子里只留一道色条 + 那个数 —— 圆圈才是这套模板要看的。 */
+@media (max-width:620px){
+  .pcal-b{height:15px;padding:0 2px}
+  .pcal-b-n{display:none}
+  /* 名字都不显示了，上级那个小字更没有立足之地（留着就只剩「行业研究 /」） */
+  .pcal-b-up{display:none}
+  /* 名字藏了，两行就只剩个大类名，高度得压回去，不然一格少放好几条 */
+  .pcal-b.two{height:15px;min-height:15px;padding:0 2px}
+  .pcal-b-v{margin-left:auto}
+}
+
+/* ==================================================== 日历 · 日记 */
+
+.cal-title{font-size:13px;font-weight:600;min-width:96px;text-align:center}
+.cal-wrap{flex:1;display:flex;min-height:0;gap:0}
+.cal-left{
+  flex:1;min-width:0;padding:12px 14px;display:flex;flex-direction:column;
+  border-right:1px solid var(--line);
+}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;flex:0 0 auto}
+.cal-dow{font-size:11px;color:var(--fg3);text-align:center;padding:2px 0 6px}
+.cal-cell{
+  position:relative;min-height:52px;border:1px solid transparent;border-radius:8px;
+  background:var(--bg2);padding:5px 7px;cursor:pointer;transition:.12s;
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.cal-cell:hover{border-color:#45494d;background:var(--bg3)}
+.cal-cell.out{opacity:.34}
+.cal-cell.today{border-color:var(--blue)}
+/* 选中那天原来整格刷成实心绿，把格子里的标记（版本蓝点、空心蓝点）全吃了——
+   这栏现在是「哪天的项目有更新」，标记比底色重要，所以改成淡底 + 绿边。 */
+.cal-cell.sel{background:rgba(94,224,138,.14);border-color:var(--acc)}
+.cal-cell.sel .cal-num{color:var(--acc);font-weight:700}
+.cal-num{font-size:12px;color:var(--fg2)}
+.cal-cell.today .cal-num{color:var(--blue);font-weight:700}
+.cal-dots{display:flex;gap:3px;align-items:center;min-height:6px}
+.cal-dots i{width:5px;height:5px;border-radius:50%;display:inline-block}
+.dt-v{background:var(--blue)}
+.dt-n{background:var(--acc)}
+.dt-c{background:var(--mod)}
+/* 有改动、当天没点收版：**空心**蓝点。
+   为什么不换个色号：版本点已经是蓝的，再来一个蓝实心点就分不清谁是谁；
+   换成红/黄又会和「捕获」撞。同样的蓝、只改「实心→空心」，形状本身就说明
+   「有动静，但没成版本」，和图例、热力图里的蓝色也是同一套说法。
+
+   用 `border` 而不是 `box-shadow: inset`：`.cal-cell.sel .cal-dots i` 会给每个点
+   罩一层 box-shadow，权重比 `.dt-a` 高，用它做空心环会被整个盖掉——
+   选中那天正好就是「今天」，而今天恰恰是最需要看见这个点的一天。 */
+.dt-a{background:transparent;border:1.5px solid var(--blue)}
+.cal-legend{
+  display:flex;gap:16px;margin-top:10px;font-size:11px;color:var(--fg3);
+}
+.cal-legend span{display:flex;align-items:center;gap:5px}
+.cal-legend i{width:6px;height:6px;border-radius:50%;display:inline-block}
+
+.cal-right{
+  width:440px;flex:none;display:flex;flex-direction:column;min-height:0;padding:12px 14px;
+}
+.day-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.day-title{font-size:14px;font-weight:600}
+.day-meta{font-size:11px;color:var(--fg3)}
+#dayText{
+  flex:none;height:170px;resize:vertical;background:var(--bg2);color:var(--fg);
+  border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  font:13px/1.7 inherit;outline:none;
+}
+#dayText:focus{border-color:var(--acc)}
+.day-actions{display:flex;align-items:center;gap:10px;margin:8px 0 12px}
+.day-saved{font-size:11px;color:var(--acc)}
+.day-hint{font-size:11px;color:var(--fg3)}
+
+/* 当天捕获：和「工作记录」并列的另一块。
+   它读的是 捕获/日期.md（另一个文件），所以要有自己的一块，
+   否则存进去的东西在日历里一个字都看不见。 */
+.day-caps{border-top:1px solid var(--line);padding-top:10px;margin-bottom:12px;max-height:32%;overflow-y:auto}
+.dc-head{font-size:12px;color:var(--fg2);margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.dc-head .mini{flex:none;white-space:nowrap}
+.dc-list{display:flex;flex-direction:column;gap:4px}
+.dc-item{
+  display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:6px;
+  background:var(--bg2);font-size:11.5px;border-left:2px solid var(--acc);
+}
+.dc-time{color:var(--fg3);font-variant-numeric:tabular-nums;flex:none;padding-top:1px}
+.dc-kind{
+  flex:none;font-size:10.5px;color:var(--acc);border:1px solid currentColor;
+  border-radius:99px;padding:0 5px;line-height:15px;opacity:.85;
+}
+.dc-text{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.dc-empty{font-size:11.5px;color:var(--fg3);padding:6px 2px;line-height:1.6}
+.dc-empty code{font-size:11px;color:var(--fg2)}
+
+/* 这一栏的主体：当天各项目有没有更新。
+   以前它是 `max-height:40%` 压在日记框下面，等于看不见；现在反过来 ——
+   它吃满剩下的高度（自己滚动），日记折成一行小条挂在最底下。
+   打开日历的人要的是「我今天干的活记上了没有」，不是「今天写了多少字」。 */
+.day-work{flex:1;min-height:88px;border-top:1px solid var(--line);padding-top:10px;overflow-y:auto}
+
+/* 日记：附加功能，默认折叠。折叠时只占一行，标题右边直接报「已写 N 字 / 还没写」，
+   要点开才铺开编辑框（170px，可手动拖高）。 */
+.day-diary{flex:none;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.dd-bar{
+  display:flex;align-items:center;gap:6px;width:100%;padding:2px 0;
+  background:none;border:0;color:var(--fg2);font-size:12px;font-family:inherit;
+  cursor:pointer;text-align:left;
+}
+.dd-bar:hover{color:var(--fg)}
+.dd-caret{font-size:9px;color:var(--fg3);transition:transform .12s ease;display:inline-block}
+#dayDiary.open .dd-caret{transform:rotate(90deg)}
+.dd-hint{margin-left:auto;font-size:11px;color:var(--fg3)}
+.dd-body{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.dw-head{font-size:12px;color:var(--fg2);margin-bottom:8px;display:flex;gap:6px;align-items:center}
+/* 「挑个文件夹」的下拉。
+   用原生 select 而不是自绘弹层：这一栏在窄屏（≤1100px）会变成整条横排，
+   自绘弹层得自己算定位，而原生 select 在三个 WebView 里都有人替你处理。
+   代价是样式只能改到这儿——但这一栏本来就不该抢眼。 */
+.dw-scope{
+  flex:0 1 auto;min-width:0;max-width:172px;
+  font:11.5px inherit;line-height:1.4;
+  color:var(--fg2);background:var(--bg2);
+  border:1px solid var(--line);border-radius:6px;
+  padding:3px 4px;outline:none;cursor:pointer;
+  /* 系统默认的 select 在深色底上会给一段白底箭头区，用 appearance:none 收掉再自己画 */
+  -webkit-appearance:none;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--fg3) 50%),linear-gradient(135deg,var(--fg3) 50%,transparent 50%);
+  background-position:calc(100% - 12px) 51%,calc(100% - 8px) 51%;
+  background-size:4px 4px,4px 4px;background-repeat:no-repeat;
+  padding-right:20px;
+}
+.dw-scope:hover{color:var(--fg);border-color:#45494d}
+.dw-scope.on{color:var(--acc);border-color:var(--acc)}
+/* 选了文件夹之后，这一栏的标题要跟着变——不然下面列的是「AI项目里的项目」，
+   上面还写着「今天哪些项目有更新」，两句话对不上。 */
+.dw-head-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-list{display:flex;flex-direction:column;gap:4px}
+.dw-item{
+  display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;
+  background:var(--bg2);font-size:11.5px;cursor:pointer;border:1px solid transparent;
+}
+.dw-item:hover{border-color:#45494d;background:var(--bg3)}
+.dw-time{color:var(--fg3);font-variant-numeric:tabular-nums}
+.dw-name{font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-ver{color:var(--blue)}
+.dw-note{color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-empty{font-size:11.5px;color:var(--fg3);padding:6px 2px}
+
+/* 账本那一组：和「版本」行必须看得出是两回事——
+   版本是收出来的存档，下面是文件改动，混在一起会让人以为「改了 5 个版本」。 */
+.dw-sub{
+  font-size:10.5px;color:var(--fg2);margin:9px 0 2px;
+  padding-top:8px;border-top:1px dashed var(--line);
+}
+/* 未导入的目录点不动，就别给 hover 高亮，否则像「点了没反应」的坏按钮 */
+.dw-act{background:transparent}
+.dw-act:hover{border-color:transparent;background:var(--bg3)}
+.dw-act:not([data-pid]){cursor:default}
+.dw-act:not([data-pid]):hover{background:transparent}
+.dw-act .dw-name{font-weight:400;color:var(--fg2)}
+/* 「11 次」不能用 .dw-ver 那个蓝——蓝在这一屏是「版本号」的颜色，
+   借用过去会让人把这行读成「一个版本」。 */
+.dw-act .dw-ver{color:var(--fg3);font-variant-numeric:tabular-nums}
+
+/* 二级 = 一级的「其中」，不是另算的一份账。
+   缩进 + 一条竖线 + 名字变淡，配上前面的「↳」，
+   这样「国内灰产研究 19714 个文件」下面那行才不会被读成「又加了 18963」。 */
+.dw-kid{
+  margin-left:16px;padding:4px 8px;background:transparent;
+  border-left:2px solid var(--line);border-radius:0 6px 6px 0;
+}
+.dw-kid .dw-name{font-weight:400;color:var(--fg3);max-width:136px}
+.dw-kid .dw-time{opacity:.7}
+.dw-kid .dim{color:var(--fg3)}
+.dw-kid:hover{border-left-color:var(--acc)}
+
+/* ------------- 文件夹视图的行（选了文件夹之后的形状） -------------
+   这一栏窄的时候只有 300 出头，一行里塞「名字 + 数量 + 大小 + 次数」四段，
+   最后一段必然被裁掉几个像素（build 36 的教训）。所以是**两行**：
+   第一行「名字 …… 12 个文件」，第二行小字「3.2 MB · 改了 5 轮 · 反复改 2 个」。
+   底下一条细横条按当天改动量给个相对长度——数字之外总得有个能一眼比的东西。 */
+.dwf{
+  display:flex;flex-direction:column;gap:3px;padding:6px 8px;border-radius:6px;
+  background:var(--bg2);font-size:11.5px;border:1px solid transparent;
+}
+.dwf[data-pid]{cursor:pointer}
+.dwf[data-pid]:hover{border-color:#45494d;background:var(--bg3)}
+.dwf-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.dwf-name{
+  flex:1 1 auto;min-width:0;font-weight:600;color:var(--fg2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.dwf[data-pid] .dwf-name{color:var(--fg)}
+.dwf-n{flex:0 0 auto;font-variant-numeric:tabular-nums;color:var(--fg3);font-size:10.5px;white-space:nowrap}
+.dwf-n b{font-size:12.5px;font-weight:600;color:var(--fg)}
+.dwf-meta{
+  display:flex;gap:9px;font-size:10.5px;color:var(--fg3);
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;
+}
+/* 「反复改」用暖色：它是这一屏唯一一个「负面」读数（在同一个地方绕圈），
+   和蓝色的版本号、灰色的体量必须分得开。 */
+.dwf-meta .hot{color:#e5b567}
+.dwf-bar{height:3px;border-radius:2px;background:var(--bg3);overflow:hidden;margin-top:1px}
+/* 横条是这一屏唯一的「量」的视觉。50% 透明在深色底上几乎看不见（截图里就是一条灰线），
+   给到 0.85 才看得出长短——但也不能纯实色，那会和行尾那个数字抢注意力。 */
+.dwf-bar i{display:block;height:100%;border-radius:2px;background:var(--acc);opacity:.85}
+.dwf-quiet{font-size:10.5px;color:var(--fg3);padding:6px 2px 0}
+
+/* ==================================================== 数据视图 */
+
+.nv-search{
+  width:180px;background:var(--bg2);border:1px solid var(--line);border-radius:6px;
+  padding:4px 9px;color:var(--fg);font:12px inherit;outline:none;
+}
+.nv-search:focus{border-color:var(--acc)}
+.nv-wrap{flex:1;display:flex;min-height:0}
+.nv-left{
+  width:360px;flex:none;display:flex;flex-direction:column;min-height:0;
+  border-right:1px solid var(--line);
+}
+.nv-filters{padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
+.nv-chips{display:flex;flex-wrap:wrap;gap:4px}
+.nv-chip{
+  border-radius:999px;padding:2px 10px;font-size:11px;background:var(--bg2);
+  border:1px solid var(--line);color:var(--fg2);cursor:pointer;
+}
+.nv-chip:hover{border-color:#45494d;color:var(--fg)}
+.nv-chip.on{background:var(--acc);border-color:var(--acc);color:var(--onacc,#0f1a12);font-weight:600}
+.nv-tag{
+  background:var(--bg2);border:1px solid var(--line);border-radius:6px;color:var(--fg2);
+  font:11px inherit;padding:2px 6px;outline:none;max-width:130px;
+}
+.nv-count{font-size:11px;color:var(--fg3);margin-left:auto}
+.nv-list{flex:1;overflow-y:auto;padding:8px}
+.nv-item{
+  padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;
+  margin-bottom:4px;background:var(--bg2);
+}
+.nv-item:hover{border-color:#45494d;background:var(--bg3)}
+.nv-item.on{border-color:var(--acc)}
+.nv-title{font-size:12.5px;font-weight:600;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nv-sub{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:3px}
+.nv-type,.nv-status,.nv-tagpill{
+  font-size:10px;padding:1px 6px;border-radius:999px;background:var(--bg4);color:var(--fg2);
+}
+.nv-status{background:rgba(106,168,255,.16);color:var(--blue)}
+.nv-tagpill{background:rgba(94,224,138,.12);color:var(--acc)}
+.nv-time{font-size:10.5px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nv-empty{padding:24px 16px;font-size:12px;color:var(--fg3);line-height:1.7}
+.nv-editor{flex:1;display:flex;flex-direction:column;min-height:0;padding:12px 16px}
+.nve-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.nve-title{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nve-meta{font-size:11px;color:var(--fg3);margin-bottom:8px}
+#nveText{
+  flex:1;min-height:120px;resize:none;background:var(--bg2);color:var(--fg);
+  border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+  font:12.5px/1.75 ui-monospace,SFMono-Regular,Menlo,monospace;outline:none;
+}
+#nveText:focus{border-color:var(--acc)}
+
+/* ==================================================== 快速捕获 */
+
+.cap-modal{
+  position:fixed;inset:0;background:rgba(8,9,10,.62);z-index:60;
+  display:flex;align-items:flex-start;justify-content:center;padding-top:14vh;
+}
+.cap-box{
+  width:min(560px,90vw);background:var(--bg2);border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;
+}
+.cap-head{
+  display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);
+  font-size:12px;color:var(--fg2);
+}
+.cap-key{
+  font:11px ui-monospace,Menlo,monospace;color:var(--fg3);
+  background:var(--bg3);border:1px solid var(--line);border-radius:5px;padding:1px 6px;
+}
+.cap-head .ghost-x{margin-left:auto}
+.cap-kinds{display:flex;gap:6px;padding:10px 14px 0}
+.cap-kind{
+  border-radius:999px;padding:2px 11px;font-size:11px;background:var(--bg3);
+  border:1px solid var(--line);color:var(--fg2);cursor:pointer;
+}
+.cap-kind.on{background:var(--acc);border-color:var(--acc);color:var(--onacc,#0f1a12);font-weight:600}
+#capText{
+  width:100%;min-height:110px;resize:vertical;background:transparent;color:var(--fg);
+  border:none;outline:none;padding:12px 14px;font:13.5px/1.7 inherit;
+}
+.cap-foot{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}
+.cap-hint{font-size:11px;color:var(--fg3)}
+
+/* ==================================================== 模板弹窗 */
+
+.tpl-box{width:min(520px,92vw)}
+.tpl-list{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;max-height:44vh;overflow-y:auto}
+.tpl-item{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;
+  padding:9px 12px;border-radius:8px;background:var(--bg3);border:1px solid var(--line);
+}
+.tpl-item:hover{border-color:#45494d}
+.tpl-item.on{border-color:var(--acc);background:rgba(94,224,138,.08)}
+.tpl-name{font-size:12.5px;font-weight:600}
+.tpl-desc{font-size:11px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.tpl-title-input{
+  width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:7px;
+  padding:7px 10px;color:var(--fg);font:13px inherit;outline:none;
+}
+.tpl-title-input:focus{border-color:var(--acc)}
+.sm-item kbd{
+  margin-left:auto;font:10px ui-monospace,Menlo,monospace;color:var(--fg3);
+  background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:0 5px;
+}
+
+/* 看板两栏在 1200px 以下改纵排。
+   不这么做的话，1024 宽的窗口里右栏只剩 110px，批注文案会变成一字一行。 */
+@media (max-width:1200px){
+  .board-body{flex-direction:column;overflow-y:auto}
+  .board-main,.board-side{flex:none;width:100%;overflow:visible}
+  .board-sub{display:none}
+}
+
+@media (max-width:1100px){
+  /* 上下排时这一栏只剩半个屏高，内容（更新列表 + 捕获 + 日记条）比它高。
+     让 `.cal-right` 自己滚（max-height:48vh）在 1280 高窗口下够用，但日历一多一行，
+     它整体就被顶到视口外——384px 的框从 y=449 开始画，底边 833 > 800，最后几十像素
+     谁也够不着（body 是 overflow:hidden，滚不了）。
+     所以改成**整个上下排区域一起滚**：`.cal-wrap` 自己滚，右栏不再单独设限。 */
+  .cal-wrap{flex-direction:column;overflow-y:auto;min-height:0}
+  .cal-right{width:auto;border-top:1px solid var(--line);max-height:none;overflow:visible}
+  .cal-right .day-work{flex:none;overflow:visible}
+  .nv-wrap{flex-direction:column}
+  .nv-left{width:auto;border-right:none;border-bottom:1px solid var(--line);max-height:45%}
+  /* 看板：指标带折两行；节奏列先让位给名字（漏斗已经是纵向的，不用管） */
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .ft-head,.ft-row{grid-template-columns:minmax(88px,1.6fr) 100px 74px 70px 48px}
+  .ft-heat,.heatmini{display:none}
+}
+
+/* ==================================================== 看板：工作热力 */
+
+.heatwrap{padding:10px 12px}
+.hm-months{
+  display:grid;grid-template-columns:repeat(26,1fr);gap:3px;
+  font-size:9.5px;color:var(--fg3);height:12px;margin-bottom:4px;
+}
+/* 格子用「固定高度 + 行均分」而不是 aspect-ratio：
+   这是列的 1fr 乘 7 行、内容高度又取决于列宽，浏览器算不出确定尺寸，
+   整块会塌成 0×0（实测过）。给个确定高度，格子的宽由容器分、高由行分，
+   26 列时大约 13×13，看着就是方格。 */
+.hm-grid{
+  display:grid;grid-auto-flow:column;grid-template-columns:repeat(26,1fr);
+  grid-template-rows:repeat(7,1fr);gap:3px;height:108px;
+}
+.hm-cell{display:block;width:100%;height:100%;border-radius:2px;background:var(--bg4)}
+.hm-cell[data-day]{cursor:pointer}
+.hm-cell[data-day]:hover{outline:1px solid var(--fg);outline-offset:1px}
+.hm-future{background:transparent}
+
+/* 有文件改动、但当天没点收版。
+   为什么用蓝色并且**只有一种深浅**：绿色的浅→深是「收了几版」这把尺子上的读数，
+   活动格如果也做深浅，就会被当成同一把尺子上的数字去比较。蓝色 + 内描边是在说
+   「这是另一种事」，不是在说「收了 0.5 版」。 */
+.hm-act{background:rgba(106,168,255,.30);box-shadow:inset 0 0 0 1px rgba(106,168,255,.5)}
+.hm-foot{display:flex;align-items:center;gap:4px;margin-top:9px;font-size:10.5px;color:var(--fg3)}
+.hm-foot .hm-cell{width:10px;height:10px;flex:none}
+.hm-scale{font-size:10px}
+
+/* ==================================================== 看板：今日进度 */
+
+.td-row{
+  display:flex;align-items:center;gap:8px;padding:7px 12px;
+  border-bottom:1px solid var(--line);font-size:11.5px;cursor:pointer;
+}
+.td-row:last-child{border-bottom:0}
+.td-row:hover{background:var(--bg3)}
+/* 名字列**必须能收缩**，而且不能给固定基准宽度。
+ *
+ * 踩过两次：
+ *   ① `width:150px;flex:none` —— 面板窄的时候名字不让位，`15345 个文件 · 7.9 GB`
+ *      直接压到时间戳上，显示成「7.9 GB7:26」这种半截字。
+ *   ② `flex:0 1 150px` —— 看着有 shrink，但旁边 `.td-plan{flex:1}` 的基准是 0，
+ *      剩余空间全被 plan 吃掉，永远没有「负剩余」触发收缩，名字照样钉死在 150。
+ *
+ * 所以基准要用 `auto`（= 内容宽度）：短名字就占短的，长名字超过 max-width 才截。
+ * 这样 `国内灰产研究` 只占 ~72px，省下来的宽度全给数字列，谁都不用被裁。
+ * 名字有 ellipsis 兜底、数字没有——真要挤的时候让名字先让。 */
+.td-name{
+  flex:0 1 auto;max-width:118px;min-width:40px;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* `flex-shrink:0` 很关键：数字列一旦允许收缩，就会和名字列一起被压，
+ * 数字本身 `nowrap` 又不会折行，结果是**数字被裁掉几个字**（试过 4~5px 的残缺）。
+ * 让数字完全不缩、名字缩到底（min-width:40px 挡一下），挤压的代价就只落在名字上。 */
+.td-plan{flex:1 0 auto;display:flex;align-items:center;gap:8px;min-width:0}
+.td-bar{flex:1;max-width:180px;height:5px;border-radius:3px;background:var(--bg4);overflow:hidden}
+.td-bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.td-num{flex:none;font-size:11px;color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 时间列本来是 `flex:none`，结果在 1200~1300px 这一档（中台主列只剩 337px）里
+ * 整行超出容器，最右边那个按钮被**裁掉半个**——按钮是这行唯一能点的地方，
+ * 裁掉比挤掉更难发现。所以让它当第一个让位的：`min-width:0` + 省略号。
+ * 挤到极限会显示成「22:51 · 第 …」，但名字（40px）和按钮都保住了。 */
+.td-log{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right;color:var(--fg2);white-space:nowrap}
+/* 行尾那种灰字（「没有待做的提示词」之类）也必须 nowrap：名字列一旦把空间吃紧，
+ * 它会被挤成两行，那一行的行高跟着变高，整张表看着像排歪了。 */
+.td-dim{flex:none;color:var(--fg3);white-space:nowrap}
+
+/* 「纳入项目」按钮 —— 替掉原来那行看不懂的灰字「未导入」。
+ *
+ * 原来是个 `.td-dim` 灰字：只陈述「这个目录没进项目」这个事实，不给下一步，
+ * 用户看完的原话是「这里是什么意思」。现在改成按钮，说的是同一件事，但手上有个出口。
+ *
+ * 样式做成「虚线低调芯片」而不是实心按钮：一行里有六七条目录是常态，
+ * 七块实心按钮整列会花得没法扫读。虚线 + 透明底在小字号下仍然看得出可点。
+ *
+ * `flex:none` + `nowrap` 是硬要求，理由同上：这行已经有名字列在抢宽度，
+ * 按钮一旦允许收缩就会折成两行，行高变了整表就歪。
+ *
+ * 高度也要压到和一行文字差不多（line-height 1.2 + 1px padding）：按钮比文字高的话
+ * 这一行会被撑高 6px，带按钮的行和下面不带按钮的子目录行一高一矮，整列像错位。 */
+.td-add{
+  flex:none;white-space:nowrap;padding:1px 7px;font-size:10.5px;line-height:1.2;
+  background:transparent;border:1px dashed var(--line);border-radius:20px;
+  color:var(--fg2);cursor:pointer;font-family:inherit;
+}
+.td-add:hover{border-color:var(--blue);color:var(--blue);background:rgba(106,168,255,.08)}
+/* 行尾那个「档案」按钮同理：默认 `.mini` 是 3px padding + 11px 字，比行里的文字高一截。
+   两个按钮都压到同一高度，带按钮的行和不带按钮的子目录行才一样高。
+   `nowrap` 也不能少：窄到 314px 时它会被压成竖排的「档 / 案」。 */
+#boardToday .td-row button.mini{flex:none;white-space:nowrap;padding:1px 7px;font-size:10.5px;line-height:1.2}
+
+/* 今日进度这栏的名字比别处长：目录名动辄「元宝对话归档_2026-10-23」，
+   118px 会全被截成省略号，等于没有名字。只是抬高上限，仍然可收缩。 */
+#boardToday .td-name{max-width:150px}
+
+/* 二级目录：缩进挂在父目录下面，一眼看得出是「它的子项」而不是另一个项目。
+   只缩进 + 降透明度，不加左边框——行本身已经有下划分隔线，再加框会显得很吵。 */
+.td-kidrow{padding-left:26px;cursor:default;background:transparent}
+.td-kidrow .td-name{font-weight:400;color:var(--fg2)}
+.td-kidrow .td-num,.td-kidrow .td-log{opacity:.75}
+
+/* ==================================================== 看板：免费额度 */
+
+.tk-list{padding:6px 8px;display:flex;flex-direction:column;gap:1px}
+.tk-row{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:6px;font-size:11.5px}
+.tk-row:hover{background:var(--bg3)}
+.tk-dot{width:6px;height:6px;border-radius:50%;background:var(--acc2);flex:none}
+.tk-row.done .tk-dot{background:var(--acc)}
+.tk-row.done .tk-name{color:var(--fg3);text-decoration:line-through}
+.tk-name{flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-cycle{font-size:9.5px;color:var(--fg3);border:1px solid var(--line);border-radius:3px;padding:0 3px;flex:none}
+
+/* ==================================================== 项目档案弹层 */
+
+.docs-box{width:min(1180px,96vw);height:min(720px,86vh);display:flex;flex-direction:column}
+.docs-body{flex:1;display:flex;gap:12px;min-height:0;padding:12px}
+.docs-pane{flex:1;display:flex;flex-direction:column;min-width:0;gap:8px;min-height:0}
+.docs-pane-head{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:var(--fg2)}
+.docs-pane-head code{font-size:10.5px;font-weight:400}
+.docs-save{font-size:10.5px;color:var(--acc)}
+#docsMemory{
+  flex:1;min-height:0;background:var(--bg3);border:1px solid var(--line);color:var(--fg);
+  border-radius:6px;padding:10px;font:12px/1.75 ui-monospace,Menlo,Consolas,monospace;resize:none;
+}
+.docs-plan{
+  background:var(--bg3);border:1px solid var(--line);border-radius:6px;padding:6px;
+  max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;
+}
+.dp-row{display:flex;align-items:center;gap:7px;font-size:11.5px;padding:3px 4px;border-radius:4px}
+.dp-row:hover{background:var(--bg4)}
+.dp-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-row span.done{color:var(--fg3);text-decoration:line-through}
+.docs-add input{
+  width:100%;background:var(--bg3);border:1px solid var(--line);color:var(--fg);
+  border-radius:6px;padding:6px 8px;font-size:11.5px;font-family:inherit;
+}
+.docs-loghead{font-size:11.5px;font-weight:700;color:var(--fg2);margin-top:2px;display:flex;gap:6px;align-items:baseline}
+.docs-log{
+  flex:1;min-height:0;overflow-y:auto;background:var(--bg3);
+  border:1px solid var(--line);border-radius:6px;padding:6px;
+}
+.dl-row{display:flex;gap:8px;font-size:11px;padding:3px 4px;border-bottom:1px solid var(--line)}
+.dl-row:last-child{border-bottom:0}
+.dl-time{flex:none;color:var(--fg3);font-variant-numeric:tabular-nums}
+.dl-text{flex:1;min-width:0;word-break:break-word}
+
+/* 档案里的提示词栏 */
+.docs-prompts{
+  flex:1;min-height:0;overflow-y:auto;background:var(--bg3);
+  border:1px solid var(--line);border-radius:6px;padding:6px;
+  display:flex;flex-direction:column;gap:1px;
+}
+.docs-arch{font-size:10.5px;color:var(--fg3)}
+.docs-arch summary{cursor:pointer;padding:2px 1px;color:var(--fg3);user-select:none}
+.docs-arch summary:hover{color:var(--fg2)}
+.docs-arch .docs-prompts{max-height:170px;flex:none;margin-top:5px}
+/* 已归档那条：勾着、划线，但右侧留个「重新启用」把它翻回待办 */
+.dq-row{display:flex;align-items:flex-start;gap:7px;font-size:11.5px;padding:4px;border-radius:4px;line-height:1.5}
+.dq-row:hover{background:var(--bg4)}
+.dq-row input{margin:2px 0 0;flex:none;cursor:pointer}
+.dq-t{flex:1;min-width:0;word-break:break-word}
+.dq-row.done .dq-t{color:var(--fg3);text-decoration:line-through}
+.dq-s{display:block;font-size:9.5px;color:var(--fg3);margin-top:1px;font-variant-numeric:tabular-nums}
+.dp-re{
+  flex:none;border:1px solid var(--line);background:transparent;color:var(--fg3);
+  border-radius:4px;padding:0 5px;font-size:10px;cursor:pointer;line-height:15px;
+}
+.dp-re:hover{color:var(--acc);border-color:rgba(94,224,138,.5)}
+
+/* ==================================================== 中台：实时交易仪表盘
+   这套模板和块状看板读同一份数据，只是画法不同。
+   所有颜色都走主题变量（--bg / --fg / --acc…），所以换界面风格时它跟着变，
+   不会出现「深色主题里嵌一块刺眼的纯黑」。
+   动效强度由 .lv[data-fx] 三档控制：full / calm / off。 */
+
+.lv-host{flex:1;min-height:0;overflow:auto;padding:10px 12px 12px}
+.lv{
+  /* 涨跌色**不跟主题走**：界面主色在这套主题里是绿色，跟着它走就会「涨也绿、跌也绿」。
+     红涨绿跌是这里唯一说得清的约定，写死。 */
+  --lv-up:#e5484d;
+  --lv-down:#20a06a;
+  --lv-warm:#e5b567;
+  position:relative;height:100%;min-height:420px;display:flex;flex-direction:column;
+  gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg);overflow:hidden;
+}
+.lv-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.85}
+.lv>*:not(.lv-bg){position:relative;z-index:1}
+
+/* ① 顶部状态栏 */
+.lv-top{
+  display:flex;align-items:center;gap:10px;padding:0 2px 6px;
+  border-bottom:1px solid var(--line);font-size:11.5px;color:var(--fg2);flex:none;
+}
+.lv-bot{font-size:12px;letter-spacing:.14em;color:var(--fg)}
+.lv-led{
+  width:7px;height:7px;border-radius:50%;background:var(--acc);flex:none;
+  box-shadow:0 0 0 0 rgba(229,72,77,.55);
+}
+.lv[data-fx="full"] .lv-led{animation:lvPulse 1.9s ease-out infinite}
+@keyframes lvPulse{
+  0%{box-shadow:0 0 0 0 rgba(229,72,77,.5)}
+  70%{box-shadow:0 0 0 7px rgba(229,72,77,0)}
+  100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}
+}
+.lv-flag{
+  font-size:10px;letter-spacing:.12em;color:var(--acc);border:1px solid currentColor;
+  border-radius:3px;padding:0 5px;line-height:15px;
+}
+.lv-flag.off{color:var(--fg3)}
+.lv-clock{
+  font:600 13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:var(--fg);font-variant-numeric:tabular-nums;letter-spacing:.04em;
+}
+.lv-utc{font-size:10.5px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.lv-chip{
+  font-size:10.5px;color:var(--fg3);border:1px solid var(--line);border-radius:4px;
+  padding:1px 6px;font-variant-numeric:tabular-nums;
+}
+.lv-chip.warn{color:var(--acc);border-color:currentColor}
+/* 扫描线：一条很淡的横光从左边扫到右边，纯装饰 */
+.lv-scan{
+  position:absolute;left:0;top:0;height:100%;width:38%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(229,72,77,.10),transparent);
+}
+.lv[data-fx="full"] .lv-scan{animation:lvScan 7s linear infinite}
+@keyframes lvScan{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+
+/* 主体两栏 */
+.lv-body{flex:1;display:flex;gap:10px;min-height:0}
+.lv-left{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;min-height:0}
+.lv-side{width:214px;flex:none;display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto}
+
+/* ② 大号数字 */
+.lv-hero{flex:none;padding:2px 2px 0}
+.lv-hero-k{font-size:10.5px;color:var(--fg3);letter-spacing:.04em}
+.lv-hero-k i{font-style:normal;opacity:.7;margin-left:4px}
+.lv-hero-v{
+  font:700 40px/1.05 ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--fg);
+  transition:color .5s ease;
+}
+.lv-hero-v.up{color:var(--lv-up)}
+.lv-hero-v.down{color:var(--lv-down)}
+.lv-hero-v.flash{animation:lvFlash .75s ease-out}
+@keyframes lvFlash{
+  0%{text-shadow:0 0 18px rgba(229,72,77,.8)}
+  100%{text-shadow:0 0 0 rgba(229,72,77,0)}
+}
+.lv-hero-sub{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--fg3);margin-top:2px}
+.lv-hero-sub b{color:var(--fg2);font-variant-numeric:tabular-nums}
+.lv-hero-sub .up{color:var(--lv-up)}
+.lv-hero-sub .down{color:var(--lv-down)}
+.lv-hero-sub .dim{opacity:.7}
+
+/* 面板容器 */
+.lv-panel{
+  position:relative;border:1px solid var(--line);border-radius:8px;background:var(--bg2);
+  padding:7px 8px 6px;display:flex;flex-direction:column;min-height:0;
+}
+.lv-ph{
+  display:flex;align-items:center;gap:8px;font-size:11px;color:var(--fg2);
+  margin-bottom:5px;flex:none;white-space:nowrap;
+}
+.lv-ph-note{font-size:10px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis}
+.lv-lg{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--fg3)}
+.lv-lg i{width:8px;height:2px;border-radius:1px}
+.lv-empty{font-size:11px;color:var(--fg3);padding:8px 2px}
+
+/* ③ 主图 */
+.lv-chart{flex:1.6;min-height:158px}
+.lv-chart .lv-cv{flex:1;width:100%;display:block;cursor:crosshair}
+.lv-tip{
+  position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--line);
+  border-radius:5px;padding:4px 7px;font-size:10.5px;color:var(--fg2);line-height:1.6;
+  display:flex;flex-wrap:wrap;gap:6px;max-width:240px;box-shadow:0 4px 14px rgba(0,0,0,.28);
+}
+.lv-tip b{color:var(--fg);font-weight:600;width:100%}
+.lv-tip .up{color:var(--lv-up)}
+.lv-tip .down{color:var(--lv-down)}
+.lv-tip .dim{opacity:.7}
+
+/* ⑥ 柱状图 */
+.lv-vol{flex:none;height:82px}
+.lv-bars{flex:1;display:flex;align-items:flex-end;gap:2px;min-height:0}
+.lv-bar{
+  flex:1;min-width:2px;height:var(--h,0%);min-height:1px;border-radius:1px 1px 0 0;
+  background:linear-gradient(180deg,var(--acc),rgba(229,72,77,.35));
+  transition:height .5s cubic-bezier(.22,.61,.36,1),filter .15s;
+}
+.lv-bar:hover{filter:brightness(1.45)}
+.lv-bar.zero{background:var(--bg4,#2a2d30);opacity:.5}
+/* 「动效关闭」时连补间都不要，否则还是动 */
+.lv[data-fx="off"] .lv-bar{transition:none}
+
+/* ④ 网络 + ⑤ 矩阵并排 */
+.lv-bottom{flex:1.15;display:flex;gap:8px;min-height:150px}
+.lv-net{flex:1;min-width:0}
+.lv-net .lv-cv{flex:1;width:100%;display:block}
+.lv-mx{flex:1;min-width:0}
+.lv-mxwrap{flex:1;overflow:auto;min-height:0}
+.lv-mx-row{display:flex;align-items:center;gap:6px;height:15px}
+.lv-mx-top{position:sticky;top:0;background:var(--bg2);z-index:1}
+.lv-mx-n{
+  width:66px;flex:none;font-size:10px;color:var(--fg3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.lv-mx-cells{flex:1;display:flex;gap:2px;min-width:0}
+.lv-mx-h{flex:1;min-width:0;font-size:8.5px;color:var(--fg3);text-align:center;font-style:normal}
+.lv-mx-c{
+  flex:1;min-width:0;height:11px;border-radius:2px;background:var(--bg4,#262a2d);
+}
+.lv-mx-c:hover{outline:1px solid var(--fg3)}
+
+/* ⑦ 右侧 */
+.lv-gauge{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;flex:none}
+.lv-g{display:flex;flex-direction:column;align-items:center;gap:1px;position:relative}
+.lv-g svg{display:block}
+.lv-g b{
+  position:absolute;top:20px;left:0;right:0;text-align:center;
+  font:600 11px/1 ui-monospace,monospace;color:var(--fg);
+}
+.lv-g span{font-size:9.5px;color:var(--fg3);white-space:nowrap}
+.lv-g i{font-size:9px;color:var(--fg3);opacity:.6;font-style:normal}
+.lv-stat{border:1px solid var(--line);border-radius:8px;background:var(--bg2);padding:7px 8px;flex:none}
+.lv-sp-head{display:flex;justify-content:space-between;font-size:10.5px;color:var(--fg3);margin-bottom:4px}
+.lv-sp-head b{color:var(--fg);font-variant-numeric:tabular-nums}
+.lv-spark{width:100%;height:44px;display:block}
+.lv-kv{display:flex;flex-direction:column;gap:0;font-size:11px}
+.lv-kv-row{
+  display:flex;justify-content:space-between;gap:8px;padding:4px 2px;
+  border-bottom:1px dashed var(--line);
+}
+.lv-kv-row:last-child{border-bottom:0}
+.lv-kv-row span{color:var(--fg3)}
+.lv-kv-row b{color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600}
+
+/* 侧栏底部的项目版本数排行：吃掉剩下的高度，一条一个项目。
+   条形是宽度百分比（相对最多的那个项目），底色用涨红，跟主图的涨一致。 */
+.lv-rank{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:3px;overflow:hidden;padding-top:2px}
+.lv-rank-h{font-size:10.5px;color:var(--fg3);margin-bottom:2px;flex:none}
+.lv-rk{
+  position:relative;display:flex;align-items:center;gap:6px;height:19px;flex:none;
+  padding:0 6px;border-radius:4px;background:var(--bg2);overflow:hidden;font-size:10.5px;
+}
+.lv-rk-b{
+  position:absolute;left:0;top:0;bottom:0;display:block;
+  background:rgba(229,72,77,.20);border-right:1px solid rgba(229,72,77,.55);
+}
+.lv-rk span{
+  position:relative;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;
+}
+.lv-rk b{position:relative;color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600;flex:none}
+
+/* ⑧ 流水跑马灯 */
+.lv-tape{
+  flex:none;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);
+  padding-top:6px;overflow:hidden;
+}
+.lv-tape-tag{
+  flex:none;font-size:10px;color:var(--acc);border:1px solid currentColor;border-radius:3px;
+  padding:0 5px;line-height:15px;
+}
+.lv-tape-win{flex:1;overflow:hidden;position:relative}
+.lv-tape-track{
+  display:flex;gap:26px;width:max-content;white-space:nowrap;
+  font-size:10.5px;color:var(--fg3);font-variant-numeric:tabular-nums;
+}
+.lv[data-fx="full"] .lv-tape-track{animation:lvTape 42s linear infinite}
+.lv-tape-win:hover .lv-tape-track{animation-play-state:paused}
+@keyframes lvTape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.lv-tp{display:inline-flex;align-items:center;gap:6px}
+.lv-tp b{color:var(--fg2);font-weight:600}
+.lv-tp .lv-tp-v{color:var(--fg3);font-style:normal}
+.lv-tp .up{color:var(--lv-up);font-style:normal}
+.lv-tp .down{color:var(--lv-down);font-style:normal}
+.lv-tp .mod{color:var(--lv-warm);font-style:normal}
+
+/* 动效档位：calm / off 把 CSS 动画全部停掉，JS 那边也不再起 rAF */
+.lv[data-fx="calm"] .lv-bar{transition:none}
+.lv[data-fx="off"] .lv-scan,
+.lv[data-fx="off"] .lv-tape-track,
+.lv[data-fx="calm"] .lv-tape-track{animation:none}
+.lv[data-fx="off"] .lv-led{animation:none}
+.lv[data-fx="off"] .lv-hero-v{transition:none}
+
+/* 中台切到仪表盘时把右侧属性面板收掉：
+   那块是「当前项目」的属性，对一屏总览没意义，留着只会把图挤窄 240px。 */
+body.live-board .inspector{display:none}
+/* 项目日程要的是整块横向空间：七列格子，窄一列就有一个项目名被截断。
+   左右两栏（目录树 + 当前项目属性）对「这一个月干了什么」都是噪声，一起收掉。
+   （它以前是中台的第三套模板，用的是 body.cal-board；搬出来做独立插件后改名，
+     免得跟「日历 · 日记」那一屏的类名混在一起。） */
+body.planner-mode .sidebar,body.planner-mode .inspector{display:none}
+
+/* 窄屏：两栏变一栏，整块可以上下滚。
+   注意这里必须把 flex 的拉伸关掉（flex:none），否则在列方向上
+   .lv-left 会把高度吃光，侧栏被压成 0 高、内容溢出压到下面的面板上——
+   看起来就是「环形进度叠在项目网络上」。 */
+@media (max-width: 1200px){
+  .lv{height:auto;min-height:100%}
+  .lv-body{flex-direction:column;overflow:visible;min-height:0}
+  .lv-left{flex:none;min-height:0}
+  .lv-chart{flex:none;height:230px}
+  .lv-bottom{flex-direction:column;flex:none}
+  .lv-net{flex:none;height:200px}
+  .lv-mx{flex:none;height:240px}
+  .lv-side{width:auto;flex:none;flex-direction:row;flex-wrap:wrap;overflow:visible}
+  .lv-side>*{flex:1 1 150px;min-width:150px}
+  .lv-tape{flex:none}
+}
+
+/* ==================================================== 项目日程 · 右栏 */
+/*
+   月历占满剩下的宽度，这一栏固定在右边。
+   它回答的是另一个问题：横条只说得清「哪天动了多少」，**动了什么**得有地方摊开。
+   所以这一栏的主体不是统计，是清单 —— 悬停哪条横条，就换成那天那个目录的文件。
+*/
+.pl-wrap{flex:1;display:flex;min-height:0}
+.pl-side{
+  width:330px;flex:none;display:flex;flex-direction:column;min-height:0;
+  border-left:1px solid var(--line);padding:10px 12px 12px;gap:8px;
+}
+.pl-bar{display:flex;gap:6px;align-items:center;flex:none}
+/* 这一栏里的选择器要撑满，不是 `.dw-scope` 那种「跟着内容走」的窄条 */
+.pl-scope{flex:1 1 auto;max-width:none;width:100%}
+.pl-btn{
+  flex:none;height:24px;padding:0 9px;border-radius:6px;
+  background:var(--bg2);color:var(--fg2);border:1px solid var(--line);
+  font:11.5px inherit;cursor:pointer;line-height:1;
+}
+.pl-btn:hover{background:var(--bg3);color:var(--fg);border-color:#45494d}
+.pl-btn:active{transform:translateY(1px)}
+.pl-ctl{display:flex;align-items:center;gap:6px;flex:none;font-size:11px;color:var(--fg3)}
+.pl-auto{flex:none;max-width:none}
+.pl-stamp{margin-left:auto;font-variant-numeric:tabular-nums;opacity:.85}
+
+/* 「规则」那块：收起时只有一行，展开才露控件。
+   它和「横条按」是一对（一个说按哪层看，一个说哪层算一层），所以紧挨着放。 */
+.pl-rule{flex:none;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--bg2)}
+.pl-rule-t{
+  display:flex;align-items:center;gap:6px;width:100%;height:24px;padding:0 8px;
+  background:none;border:0;cursor:pointer;font:11px inherit;color:var(--fg3);text-align:left;
+}
+.pl-rule-t:hover{color:var(--fg)}
+.pl-rule-t em{
+  font-style:normal;font-size:10.5px;color:var(--fg3);opacity:.85;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0;
+}
+.pl-rule-ar{margin-left:auto;font-style:normal;font-size:9px;flex:none;transition:transform .12s}
+.pl-rule.open .pl-rule-ar{transform:rotate(180deg)}
+.pl-rule-body{display:flex;flex-direction:column;gap:6px;padding:2px 8px 8px;border-top:1px solid var(--line)}
+.pl-rule-body.hidden{display:none}
+.pl-ctl-sub{padding-top:6px}
+.pl-rule-body .pl-dim{font-size:10.5px;color:var(--fg3)}
+.pl-chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--fg3);cursor:pointer}
+.pl-chk input{margin:0;accent-color:var(--acc)}
+.pl-rule-out{
+  display:flex;align-items:baseline;gap:5px;font-size:11px;color:var(--fg3);
+  padding-top:2px;border-top:1px dashed var(--line);
+}
+.pl-rule-out b{font-size:13px;color:var(--fg);font-variant-numeric:tabular-nums}
+.pl-rule-out .mini{margin-left:auto}
+.pl-rule-names{
+  display:flex;flex-wrap:wrap;gap:4px;max-height:132px;overflow-y:auto;padding-top:2px;
+}
+.pl-rule-n{
+  font-size:10.5px;color:var(--fg2);background:var(--bg3);border:1px solid var(--line);
+  border-radius:5px;padding:1px 5px;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+
+.pl-body{
+  flex:1;min-height:0;overflow-y:auto;border-top:1px solid var(--line);
+  padding-top:8px;display:flex;flex-direction:column;
+}
+.pl-h{display:flex;align-items:baseline;gap:8px;flex:none;min-width:0}
+.pl-h b{
+  font-size:12.5px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.pl-day{font-size:10.5px;color:var(--fg3);font-variant-numeric:tabular-nums;flex:none}
+.pl-path{
+  font-size:10.5px;color:var(--fg3);display:flex;align-items:center;gap:5px;
+  overflow:hidden;white-space:nowrap;padding-top:2px;
+}
+/* 路径让位、标签不让位：span 不加 min-width:0 的话它不会缩，
+   会把右边那个「未导入」顶出容器（被 overflow:hidden 裁掉一半）。 */
+.pl-path>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pl-tag{
+  font-style:normal;font-size:9.5px;padding:1px 4px;border-radius:3px;flex:none;
+  border:1px solid var(--line);color:var(--fg3);
+}
+.pl-stats{
+  font-size:11px;color:var(--fg2);display:flex;align-items:center;gap:5px;
+  flex-wrap:wrap;padding:4px 0 2px;flex:none;
+}
+.pl-stats i{font-style:normal;color:var(--fg3);opacity:.55}
+.pl-sec{font-size:10px;color:var(--fg3);letter-spacing:.06em;margin:9px 0 3px;flex:none}
+/* 一行一个文件：名字让位（省略号有 title 兜底），大小和时间不让位 —— 
+   数字列要是被压，结果是裁掉几位，比换行更难看。 */
+.pl-f{display:flex;align-items:center;gap:6px;height:19px;font-size:11px;min-width:0;padding:0 2px}
+.pl-f:hover{background:var(--bg3);border-radius:4px}
+.pl-fn{
+  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg2);
+}
+/* 「两级」模式下这一栏也带大类：格子里的横条写什么，这里就写什么 */
+.pl-fn i.pl-fup{font-style:normal;color:var(--fg3);margin-right:2px}
+.pl-fn i.pl-fup::after{content:' /'}
+.pl-fs{
+  flex:none;font-size:10px;color:var(--fg3);font-variant-numeric:tabular-nums;
+  width:54px;text-align:right;white-space:nowrap;
+}
+.pl-ft{
+  flex:none;font-size:10px;color:var(--fg3);font-variant-numeric:tabular-nums;
+  width:36px;text-align:right;white-space:nowrap;
+}
+/* 「这天改了几遍」：本屏唯一一个暖色读数，和右栏 `.hot` 同一个色号。
+   它不是错误，只是「反复回炉」这件事值得一眼看见。 */
+.pl-round{
+  flex:none;font-style:normal;font-size:9.5px;line-height:1.4;padding:0 3px;border-radius:3px;
+  background:rgba(229,181,103,.16);color:#e5b567;white-space:nowrap;
+}
+.pl-v{display:flex;gap:6px;font-size:11px;padding:1px 0;min-width:0;align-items:baseline}
+.pl-v b{color:var(--blue);font-weight:600;flex:none}
+.pl-v span{flex:1 1 auto;min-width:0;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 版本自己的 +/~/− 计数：这一版到底改了几处，比「25 个文件」更接近「干了多少」 */
+.pl-cnt{
+  flex:none;display:flex;gap:5px;font-style:normal;font-size:9.5px;
+  font-variant-numeric:tabular-nums;
+}
+.pl-cnt i{font-style:normal}
+.pl-ca{color:var(--acc)}
+.pl-cm{color:#e5b567}
+.pl-cr{color:var(--del)}
+/* 版本里的变更清单：行首一个 +/~/−，和版本线那一屏同一套记号 */
+.pl-fc{padding-left:1px}
+.pl-cs{
+  flex:none;width:10px;text-align:center;font-style:normal;
+  font-size:11px;font-weight:700;line-height:1;
+}
+.pl-more{font-size:10.5px;color:var(--fg3);padding:4px 0;flex:none}
+.pl-empty{font-size:11px;color:var(--fg3);padding:10px 0;line-height:1.6}
+.pl-tip{
+  font-size:10.5px;color:var(--fg3);opacity:.8;margin-top:auto;
+  padding-top:10px;line-height:1.55;flex:none;
+}
+.pl-back{font-size:10.5px;color:var(--fg3);cursor:pointer;flex:none;padding-bottom:3px}
+.pl-back:hover{color:var(--acc)}
+/* 「导出这一天」那一行：按钮本身是 `.mini.ghost`，这里只管它和上下文字的间距，
+   否则按钮会贴着标题、看着像标题的一部分 */
+.pl-exp2{margin:3px 0 5px;flex:none}
+/* 本月概要的排行行：右边那个数是「文件次」，不叫「个文件」——
+   同一个文件在几天里各算一次，那样加起来才对得上表头的合计。 */
+.pl-fp .pl-fs{width:auto;min-width:46px}
+
+/* 右栏「这一天」的那些行：一行 = 那天动过的一项，点进去是文件清单。
+   行首那颗圆点就是格子里那根横条的颜色 —— 两边靠它对上号。 */
+.pl-fd.go{cursor:pointer}
+.pl-dot{
+  flex:none;width:6px;height:6px;border-radius:50%;display:inline-block;
+  box-shadow:0 0 0 2px rgba(0,0,0,.18);
+}
+.pl-dayfoot{
+  flex:none;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);
+}
+/* 一颗普通大小的小按钮，别撑满整栏：它是「另一个去处」，不是这一屏的主按钮 */
+.pl-dayfoot .mini{width:auto}
+
+@media (max-width:1180px){
+  .pl-side{width:272px}
+  .pl-fs{width:48px}
+}
+@media (max-width:980px){
+  /* 窄屏改成上下排：月历七列本来就需要宽度，再挤一栏就是两边都不能用。
+     排成上下之后**整块一起滚**，别让月历缩进一个 200px 高的洞里——
+     缩进去以后每格只剩 30px，横条全被裁掉，等于没画。 */
+  .pl-wrap{flex-direction:column;overflow-y:auto}
+  .pcal-host{flex:none;overflow:visible}
+  .pl-side{
+    width:auto;flex:none;border-left:0;border-top:1px solid var(--line);
+    max-height:none;padding:8px 12px 10px;
+  }
+  .pl-body{max-height:52vh}
+  .pl-tip{display:none}
+}
+
+/* ==================================================== 开发日志 · 导出 */
+/*
+  这一屏是一个「导出前的确认台」：左边选范围和口径，右边**就是那份 markdown 本身**。
+  把预览做成真文本而不是摘要，是因为导出的东西是要拿去给人和 agent 读的 ——
+  长什么样、有没有把某个项目写成一行空白，必须在这里就能看见。
+*/
+.dl-wrap{flex:1;display:flex;min-height:0}
+.dl-side{
+  width:300px;flex:none;display:flex;flex-direction:column;gap:14px;
+  border-right:1px solid var(--line);padding:12px 14px;overflow-y:auto;min-height:0;
+}
+.dl-sec{display:block}
+.dl-lab{
+  font-size:11px;color:var(--fg3);letter-spacing:.04em;margin-bottom:7px;
+  display:flex;align-items:baseline;gap:6px;
+}
+.dl-hn{font-size:10.5px;color:var(--fg3);opacity:.8}
+.dl-range{display:flex;align-items:center;gap:6px}
+.dl-date{
+  flex:1 1 0;min-width:0;background:var(--bg2);color:var(--fg);
+  border:1px solid var(--line);border-radius:6px;padding:4px 6px;
+  font:11.5px inherit;outline:none;
+}
+.dl-date:focus{border-color:var(--acc)}
+.dl-dash{flex:none;font-size:11px;color:var(--fg3)}
+.dl-quick{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+.dl-quick button{
+  flex:1 1 auto;font-size:11px;padding:3px 6px;line-height:1.3;
+  background:var(--bg2);color:var(--fg2);
+}
+.dl-quick button.on{background:var(--acc2);border-color:var(--acc2);color:#fff;font-weight:600}
+.dl-scope{width:100%;max-width:none}
+.dl-what{margin:0;padding-left:15px;font-size:11.5px;color:var(--fg2);line-height:1.75}
+.dl-tip{margin:8px 0 0;font-size:11px;color:var(--fg3);line-height:1.6}
+.dl-hist{display:flex;flex-direction:column;gap:1px}
+.dl-hi{
+  display:flex;align-items:baseline;gap:8px;padding:4px 6px;border-radius:5px;
+  cursor:pointer;font-size:11.5px;min-width:0;
+}
+.dl-hi:hover{background:var(--bg3)}
+.dl-hn2{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg2)}
+.dl-hm{flex:none;font-size:10.5px;color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dl-empty{font-size:11px;color:var(--fg3);line-height:1.65}
+.dl-main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;padding:12px 14px;gap:8px}
+.dl-stat{
+  flex:none;font-size:11.5px;color:var(--fg3);font-variant-numeric:tabular-nums;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.dl-prev{
+  flex:1;min-height:0;margin:0;overflow:auto;
+  background:var(--canvas,#0e0f10);color:var(--fg2);
+  border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+  font:12px/1.72 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:pre-wrap;word-break:break-word;
+}
+.dl-prev.dl-err{color:var(--acc2)}
+
+/* 两处右栏的导出入口。插件关掉时一起收起来 —— 留着只会点了报「插件已关闭」。 */
+body.devlog-off .dl-entry{display:none !important}
+
+/* 日历右栏那一行加了两个按钮之后，440px 宽装不下「标题 + 一行统计 + 两个按钮」，
+   结果**整行**一起换行：日期拆成两行、按钮拆成「导出/这天」。让文字自己让位：
+   标题和按钮 nowrap，统计那一行给省略号 —— 它本来就是个摘要，截断不丢信息。 */
+.day-head{flex-wrap:nowrap}
+.day-head .day-title{flex:none;white-space:nowrap}
+.day-head .day-meta{
+  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.day-head .spacer{flex:0 1 auto;min-width:6px}
+.day-head .dl-entry{flex:none;white-space:nowrap;margin-left:2px}
+.pl-exp{display:flex;align-items:center;gap:7px;flex:none;min-width:0}
+.pl-expn{
+  font-size:10.5px;color:var(--fg3);min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;
+}
+.pl-exp2{margin:0 0 6px}
+.pl-exp2 .mini{padding:1px 7px;font-size:10.5px;line-height:1.35}
+
+@media (max-width:980px){
+  /* 窄屏上下排，和项目日程同一个理由：左边那栏 300px 在 900 宽的窗口里
+     会把预览挤成一条竖线，而预览才是这一屏要看的东西。 */
+  .dl-wrap{flex-direction:column;overflow-y:auto}
+  .dl-side{width:auto;flex:none;border-right:0;border-bottom:1px solid var(--line);overflow:visible}
+  .dl-main{flex:none;min-height:340px}
+  .dl-prev{max-height:60vh}
+}
+
+/* ==================================================== 每日额度 · 领取 */
+/*
+  这一屏只有一件事要做：把今天该领的领掉，然后等下一天。
+  所以主体是「一个大数字 + 一条一条的清单」，不做卡片、不做图表 ——
+  它是一张**待办**，不是一块看板。谁今天已经领完了，应该一眼就看完然后关掉。
+*/
+.qp-wrap{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 24px}
+.qp-wrap > *{max-width:720px;margin-left:auto;margin-right:auto}
+
+.qp-sum{
+  display:flex;align-items:center;gap:18px;
+  padding:14px 16px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg2);margin-bottom:14px;
+}
+.qp-big{
+  flex:none;display:flex;align-items:baseline;gap:2px;
+  font-size:15px;color:var(--fg3);font-variant-numeric:tabular-nums;line-height:1.1;
+}
+.qp-big b{font-size:34px;font-weight:700;color:var(--fg);letter-spacing:-.02em}
+.qp-sl{font-size:16px;color:var(--fg2)}
+.qp-u{font-size:12px;color:var(--fg3)}
+.qp-side{flex:1;min-width:0}
+.qp-line{font-size:12.5px;color:var(--fg);line-height:1.5}
+.qp-reset{font-size:11px;color:var(--fg3);margin-top:4px;line-height:1.5}
+
+.qp-list{display:flex;flex-direction:column;gap:1px}
+.qp-row{
+  display:flex;align-items:center;gap:9px;
+  padding:7px 10px;border-radius:7px;min-width:0;
+}
+.qp-row:hover{background:var(--bg2)}
+.qp-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--acc2)}
+.qp-row.done .qp-dot{background:var(--acc)}
+/* 名字是**入口**（点开改设置），不是纯文字：做成按钮但去掉按钮的所有外观，
+   否则一行里两个真按钮加一个假按钮，看不出哪个能点。 */
+.qp-name{
+  flex:0 1 auto;min-width:0;max-width:44%;
+  background:transparent;border:0;padding:0;text-align:left;font:13px inherit;color:var(--fg);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.qp-name:hover{color:var(--acc);text-decoration:underline dotted;text-underline-offset:2px}
+.qp-row.done .qp-name{color:var(--fg2)}
+.qp-cy{
+  flex:none;font-size:10.5px;color:var(--fg3);line-height:1.5;
+  border:1px solid var(--line);border-radius:4px;padding:0 4px;
+}
+.qp-qty{
+  flex:none;font-size:11.5px;color:var(--fg2);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.qp-tag{
+  flex:none;font-size:10px;color:var(--fg3);line-height:1.6;
+  border:1px dashed var(--line);border-radius:4px;padding:0 4px;
+}
+.qp-row .mini{flex:none;white-space:nowrap;line-height:1.2;padding:3px 9px}
+/* 删除只在悬停时出现：一行一个「✕」摆在常显位置，比「已领」还显眼，容易点错 */
+.qp-del{
+  flex:none;width:20px;height:20px;padding:0;line-height:1;
+  background:transparent;border:0;color:var(--fg3);font-size:11px;
+  opacity:0;transition:opacity .12s;
+}
+.qp-row:hover .qp-del{opacity:.65}
+.qp-del:hover{color:var(--acc2);opacity:1}
+.qp-empty{font-size:12px;color:var(--fg3);padding:18px 10px;line-height:1.7}
+
+.qp-foot{margin-top:16px;display:flex;flex-direction:column;gap:5px}
+.qp-fr{font-size:11.5px;color:var(--fg3);line-height:1.7}
+.qp-fr b{color:var(--fg2);font-weight:600}
+.qp-link{
+  background:transparent;border:0;padding:0;font:inherit;color:var(--acc);
+  cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;
+}
+.qp-link:hover{text-decoration:underline}
+
+/* 窄屏（手机上）：周期标签和额度挤在一行会把名字压成一个字，先让它俩退到第二行 */
+@media (max-width:620px){
+  .qp-wrap{padding:12px 12px 20px}
+  .qp-sum{gap:12px;padding:12px}
+  .qp-big b{font-size:26px}
+  .qp-row{flex-wrap:wrap;row-gap:3px}
+  .qp-name{max-width:100%;flex:1 1 100%}
+  .qp-cy,.qp-qty{order:3}
+  .qp-row .spacer{display:none}
+  .qp-row .mini{margin-left:auto}
+  .qp-del{opacity:.65}
+}
+
+/* ==================================================== 长期任务
+   和「每日额度」同族，但这一屏读的是**在长的事**：每个 agent 挂一句任务、
+   今天领没领、额度用完没用完，下面再套模板出一份 prompt。 */
+.lt-wrap{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 28px}
+.lt-wrap > *{max-width:820px;margin-left:auto;margin-right:auto}
+.lt-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.lt-hint{font-size:11.5px;color:var(--fg3);line-height:1.7}
+.lt-count{font-size:11.5px;color:var(--fg3);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.lt-list{display:flex;flex-direction:column;gap:6px}
+.lt-row{
+  border:1px solid var(--line);border-radius:9px;background:var(--bg2);
+  padding:8px 11px;display:flex;flex-direction:column;gap:6px;
+}
+.lt-row:hover{border-color:var(--line2)}
+.lt-row.done{background:var(--bg3)}
+.lt-r1{display:flex;align-items:center;gap:8px;min-width:0}
+.lt-r2{display:flex;gap:8px;min-width:0}
+.lt-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--acc2)}
+.lt-row.done .lt-dot{background:var(--acc)}
+.lt-name{
+  flex:0 1 auto;min-width:0;max-width:150px;font-size:13px;color:var(--fg);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.lt-quota{flex:none;font-size:11px;color:var(--fg2);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 状态只用文字+色，不用图例：一行里放不下第二排解释 */
+.lt-s{
+  flex:none;font-size:10.5px;line-height:1.6;padding:0 6px;border-radius:4px;
+  border:1px solid var(--line);color:var(--fg3);white-space:nowrap;
+}
+.lt-s-no{color:var(--acc2);border-color:var(--acc2)}
+.lt-s-got{color:var(--acc)}
+.lt-s-part{color:var(--fg2)}
+.lt-s-full{color:var(--fg3);border-style:dashed}
+.lt-r1 .mini{flex:none;white-space:nowrap;line-height:1.2;padding:3px 9px}
+
+.lt-task,.lt-note{
+  flex:1 1 50%;min-width:0;
+  background:var(--bg);border:1px solid var(--line);border-radius:6px;
+  padding:5px 8px;font-size:12px;color:var(--fg);font-family:inherit;
+}
+.lt-task::placeholder,.lt-note::placeholder{color:var(--fg3)}
+.lt-task:focus,.lt-note:focus{outline:none;border-color:var(--acc)}
+
+.lt-gen,.lt-tpl{
+  margin-top:16px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg2);padding:12px 14px;display:flex;flex-direction:column;gap:8px;
+}
+.lt-ghead{font-size:12.5px;color:var(--fg);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lt-grow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lt-agent{
+  background:var(--bg);border:1px solid var(--line);border-radius:6px;
+  padding:4px 8px;font-size:12px;color:var(--fg);font-family:inherit;max-width:220px;
+}
+.lt-ta{
+  width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;
+  padding:8px 10px;font-size:12.5px;line-height:1.7;color:var(--fg);
+  font-family:inherit;resize:vertical;
+}
+.lt-ta:focus{outline:none;border-color:var(--acc)}
+.lt-out{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--fg2)}
+.lt-empty{font-size:12px;color:var(--fg3);padding:18px 10px;line-height:1.7}
+
+@media (max-width:620px){
+  .lt-wrap{padding:12px 12px 22px}
+  .lt-r1{flex-wrap:wrap;row-gap:5px}
+  .lt-r1 .spacer{display:none}
+  .lt-r1 .mini{margin-left:auto}
+  .lt-r2{flex-direction:column}
+}
+
+/* ------------------------------------------------ AI 口径 */
+.ai-lead{margin:0 0 12px;max-width:820px}
+.ai-list{display:flex;flex-direction:column;gap:6px}
+.ai-row{
+  border:1px solid var(--line);border-radius:9px;background:var(--bg2);
+  padding:8px 11px;display:flex;flex-direction:column;gap:6px;
+}
+.ai-row:hover{border-color:var(--line2)}
+.ai-row.unknown{border-style:dashed}
+.ai-g{display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer}
+.ai-caret{flex:none;font-size:10px;color:var(--fg3);font-style:normal;transition:transform .12s}
+.ai-caret.on{transform:rotate(90deg)}
+.ai-name{
+  flex:1 1 auto;min-width:0;font-size:13px;color:var(--fg);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.ai-tag{
+  flex:none;font-size:10px;font-style:normal;padding:0 5px;border-radius:4px;
+  border:1px dashed var(--line2);color:var(--fg3);white-space:nowrap;
+}
+.ai-num{
+  flex:none;font-size:11px;color:var(--fg2);font-variant-numeric:tabular-nums;
+  white-space:nowrap;min-width:44px;text-align:right;
+}
+/* 占比条：一眼看出谁是这个月的主力，不要求精确读数（数字就在旁边） */
+.ai-bar{height:3px;border-radius:2px;background:var(--bg);overflow:hidden}
+.ai-bar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.ai-row.unknown .ai-bar i{background:var(--fg3)}
+.ai-projs{display:flex;flex-direction:column;gap:3px;padding:2px 0 0 14px}
+.ai-prow{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--fg2)}
+.ai-pname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-pnum{flex:none;font-variant-numeric:tabular-nums;min-width:44px;text-align:right;color:var(--fg3)}
+.ai-pmore{font-size:11px;color:var(--fg3);padding-left:14px}
+.ai-who{font-size:11px;color:var(--fg3);padding-left:14px}
+
+/* ============================================================ 统一日志
+   时间线：一天一段，段里一行一事。左边时间、中间类型标签、右边项目名和事情。 */
+.jn-store{
+  border:1px solid var(--line);border-radius:9px;background:var(--bg2);
+  padding:8px 11px;margin:0 0 12px;display:flex;flex-direction:column;gap:5px;
+}
+.jn-store-row{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--fg2);flex-wrap:wrap}
+.jn-store-row b{flex:none;font-size:11.5px;color:var(--fg);font-weight:600}
+.jn-store-row code{
+  font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--fg2);
+  background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.jn-store-row .jn-num{flex:none;margin-left:auto;color:var(--fg3);font-variant-numeric:tabular-nums}
+.jn-store-tip{color:var(--fg3);font-size:11px;line-height:1.6;border-top:1px dashed var(--line);padding-top:5px}
+.jn-list{display:flex;flex-direction:column;gap:10px}
+/* 日志是四列信息并排的一行一行，820px 会把详情挤到换行，这里放宽一档 */
+.lt-wrap > .jn-list,.lt-wrap > .jn-store{max-width:1040px}
+.jn-day{border:1px solid var(--line);border-radius:9px;background:var(--bg2);overflow:hidden}
+.jn-day-h{
+  font-size:11.5px;color:var(--fg3);padding:6px 11px;background:var(--bg3);
+  border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;
+}
+.jn-row{
+  display:flex;align-items:baseline;gap:8px;padding:5px 11px;font-size:12px;color:var(--fg);
+  border-bottom:1px solid var(--line);
+}
+.jn-row:last-child{border-bottom:0}
+.jn-row:hover{background:var(--bg3)}
+.jn-time{flex:none;font-size:11px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.jn-tag{
+  flex:none;font-size:10px;padding:0 5px;border-radius:4px;white-space:nowrap;
+  border:1px solid var(--line2);color:var(--fg2);background:var(--bg);
+}
+.jn-tag.t-version{color:var(--acc);border-color:var(--acc)}
+.jn-tag.t-import{color:var(--acc2);border-color:var(--acc2)}
+.jn-tag.t-delete{color:#e2564d;border-color:#e2564d}
+.jn-tag.t-move{color:#9a7bf5;border-color:#9a7bf5}
+.jn-tag.t-rollback{color:#e0a24a;border-color:#e0a24a}
+.jn-tag.t-touch{color:var(--fg3);border-style:dashed}
+.jn-name{
+  flex:none;max-width:168px;font-size:12px;color:var(--fg);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.jn-title{flex:1 1 auto;min-width:0;font-size:12px;color:var(--fg2)}
+.jn-detail{flex:none;font-size:11px;color:var(--fg3)}
+.jn-list .lt-empty{padding:22px 10px}
+@media (max-width:900px){
+  .jn-row{flex-wrap:wrap;row-gap:3px}
+  .jn-row .jn-detail{flex-basis:100%;padding-left:52px}
+}
+
+/* 当天详情里的「合计 / 按 AI 分开」 */
+.pl-splitsw{display:flex;align-items:center;gap:8px;margin:8px 0 2px}
+.pl-splitsw .pl-hint{font-size:11px;color:var(--fg3)}
+.pl-seg{border-left:2px solid var(--line2);padding-left:8px;margin:0 0 8px}
+.pl-segh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:2px 0 4px}
+.pl-segh b{font-size:12px;color:var(--fg)}
+.pl-segt{font-size:11px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.pl-segn{font-size:11px;color:var(--fg2);font-variant-numeric:tabular-nums}

@@ -1,0 +1,14 @@
+{
+  "name": "demonotes",
+  "version": "0.9.11",
+  "private": true,
+  "description": "AI 产出物的版本主线：盯住 agent 的工作目录自动存版，收件箱拖入即加，选模板一键发布",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "optionalDependencies": {
+    "chokidar": "^3.6.0"
+  }
+}

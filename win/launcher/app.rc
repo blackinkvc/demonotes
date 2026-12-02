@@ -1,0 +1,38 @@
+#include <windows.h>
+
+// 图标资源名要和 main.cpp 里 LoadIconW(hInstance, L"APPICON") 对上
+APPICON ICON "res/AppIcon.ico"
+
+// 24 = RT_MANIFEST。DPI 感知 / 权限 / 长路径开关都写在 app.manifest 里，
+// 必须这样内嵌进 exe —— 单独放一个 .manifest 文件在 Win10 上不会被读。
+1 24 "app.manifest"
+
+1 VERSIONINFO
+FILEVERSION     0,9,5,14
+PRODUCTVERSION  0,9,5,14
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    // 080404B0 = 简体中文 + Unicode 码页
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "CompanyName",      "Demonotes"
+      VALUE "FileDescription",  "Demonotes —— 本地 HTML 版本线工具"
+      VALUE "FileVersion",      "0.9.6.15"
+      VALUE "InternalName",     "Demonotes"
+      VALUE "LegalCopyright",   "本地运行，数据都在你自己的 .demonotes 目录"
+      VALUE "OriginalFilename", "Demonotes.exe"
+      VALUE "ProductName",      "Demonotes"
+      VALUE "ProductVersion",   "0.9.6"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x804, 1200
+  END
+END

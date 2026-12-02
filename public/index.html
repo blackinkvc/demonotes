@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demonotes · AI 产出物的版本主线</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ① 最左：图标竖栏 -->
+    <!-- ① 最左：图标竖栏 -->
+  <nav class="rail">
+    <div class="rail-brand" title="Demonotes">DN</div>
+    <button class="rail-btn" id="startMenuBtn" title="开始菜单">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <button class="rail-btn on" data-view="project" title="项目详情">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
+    </button>
+    <button class="rail-btn" data-view="board" title="中台看板">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+    </button>
+    <!-- 项目日程：独立插件。以前是中台的第三套模板，但「这个月都干了什么」
+         和「现在什么状况」是两种问题，塞在一个入口里得先去设置换模板才看得见。
+         图标用甘特图意象（左边时间轴 + 三条错位横条），别用日历框 ——
+         它下面紧挨着「日历 · 日记」，两个日历图标并排根本分不清。 -->
+    <button class="rail-btn" data-view="planner" title="项目日程 · 每日更新的项目">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 3v18"/><rect x="7" y="5" width="13" height="3.4" rx="1.7"/><rect x="10" y="10.3" width="10" height="3.4" rx="1.7"/><rect x="7" y="15.6" width="7" height="3.4" rx="1.7"/></svg>
+    </button>
+    <button class="rail-btn" data-view="calendar" title="日历 · 每日更新的项目">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    </button>
+    <!-- 导出开发日志：一份 markdown，把「这段时间干了什么」按天缝起来。
+         图标用「文档 + 向下箭头」= 导出，别再用日历/甘特，上面两个已经占了那两个意象。 -->
+    <button class="rail-btn" data-view="devlog" title="开发日志 · 导出指定时间范围内的记录">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>
+    </button>
+    <!-- 每日额度：一张「领取券」的意象。和上面几个不一样，它不是看数据，是**去做一件事**。 -->
+    <button class="rail-btn" data-view="quota" title="每日额度 · 点击领取">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 8.6A2.6 2.6 0 0 1 6.6 6h10.8A2.6 2.6 0 0 1 20 8.6v.9a2.5 2.5 0 0 0 0 5v.9A2.6 2.6 0 0 1 17.4 18H6.6A2.6 2.6 0 0 1 4 15.4v-.9a2.5 2.5 0 0 0 0-5z"/><path d="M9.4 12.2l1.9 1.9 3.4-3.6"/></svg>
+    </button>
+    <!-- 长期任务：那些「每天开一次、用掉当天那点免费额度、推进一小步」的 agent。
+         图标用「幼苗」——和上面的领取券（去做一件事）区分开，这一屏是**在长的事**。 -->
+    <button class="rail-btn" data-view="ltask" title="长期任务 · 每日推进">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11"/><path d="M12 11c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z"/><path d="M12 13c0-3 2.4-5.4 5.4-5.4 0 3-2.4 5.4-5.4 5.4z"/><path d="M7 21h10"/></svg>
+    </button>
+    <!-- 统一日志：全站共用一份「发生过什么」。
+         图标用「竖轴 + 三个节点」的时间线意象，和上面的日历/甘特/导出区分开。 -->
+    <button class="rail-btn" data-view="journal" title="统一日志 · 全站共用的一份记录">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3v18"/><circle cx="6" cy="7.5" r="2"/><circle cx="6" cy="16.5" r="2"/><path d="M10 7.5h9M10 16.5h9"/></svg>
+    </button>
+    <button class="rail-btn" data-view="notes" title="数据视图 · 按标签状态汇总">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
+    </button>
+    <!-- AI 口径：按 agent / 基模看这个月各自的进度。图标是「三个分支」——
+         同一批项目，按谁在推拆开看。 -->
+    <button class="rail-btn" data-view="ai" title="AI 口径 · 按 agent / 模型看进度">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6M14 6h6"/><path d="M4 12h16"/><path d="M4 18h16"/><path d="M10 6v12"/></svg>
+    </button>
+    <!-- 快速捕获没有自己的整屏，但和上面三个一样是「插件」，所以也给它一个图标位。
+         点它 = 唤起那个小输入框（同一个入口，快捷键 ⌘⇧K；Windows 上是 Ctrl+Shift+K）。 -->
+    <button class="rail-btn" data-plug="capture" data-kbd-title="快速捕获">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M13 2.5 4.5 13.5H11l-1 8L19.5 10H13z"/></svg>
+    </button>
+    <div class="rail-sp"></div>
+    <div class="rail-bot">
+      <button class="rail-btn" id="addToggle" title="导入项目文件夹">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="rail-btn" id="snapBtn" title="手动收一版">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>
+      </button>
+      <button class="rail-btn" data-view="settings" title="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a2 2 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 开始菜单 -->
+  <div id="startMenu" class="start-menu hidden">
+    <div class="sm-head">Demonotes</div>
+    <button class="sm-item" data-sm="capture"><span>快速捕获</span><kbd data-kbd>⌘⇧K</kbd></button>
+    <button class="sm-item" data-sm="calendar"><span>日历 · 日记</span></button>
+    <button class="sm-item" data-sm="notes"><span>数据视图</span></button>
+    <button class="sm-item" data-sm="board"><span>中台看板</span></button>
+    <button class="sm-item" data-sm="planner"><span>项目日程</span></button>
+    <button class="sm-item" data-sm="devlog"><span>导出开发日志</span></button>
+    <button class="sm-item" data-sm="quota"><span>每日额度</span></button>
+    <button class="sm-item" data-sm="ltask"><span>长期任务 · 每日推进</span></button>
+    <button class="sm-item" data-sm="ai"><span>AI 口径 · 按推进方查看项目</span></button>
+    <button class="sm-item" data-sm="journal"><span>统一日志 · 全站共用</span></button>
+    <button class="sm-item" data-sm="inbox"><span>打开收件箱</span></button>
+    <button class="sm-item" data-sm="export"><span>打开导出目录</span></button>
+    <button class="sm-item" data-sm="home"><span>打开数据目录</span></button>
+    <button class="sm-item" data-sm="settings"><span>关于 / 设置</span></button>
+    <button class="sm-item" data-sm="quit"><span>退出</span></button>
+  </div>
+
+  <!-- ② 侧栏：项目 / 版本树 -->
+  <aside class="sidebar">
+    <div class="side-head">
+      <span>项目 / 文件</span>
+      <span class="side-count" id="sideCount"></span>
+      <button class="side-refresh" id="treeRefresh" title="重新读取磁盘（左侧树按真实目录显示，此处强制刷新）">⟳</button>
+    </div>
+    <div class="tree" id="tree"></div>
+
+    <div id="addPanel" class="add-panel hidden">
+      <input id="pathInput" placeholder="文件夹绝对路径" spellcheck="false">
+      <div id="crumbBar" class="crumb-bar"></div>
+      <div class="row">
+        <input id="nameInput" placeholder="名称（可留空）" spellcheck="false">
+        <button id="pickDir" class="mini">浏览</button>
+      </div>
+      <div id="dirList" class="dir-list"></div>
+      <div id="scanBox" class="scan-box hidden">
+        <div class="scan-head">
+          <span id="scanTitle"></span>
+          <button id="scanAll" class="mini ghost hidden" title="全选当前列表">全选</button>
+        </div>
+        <div id="scanList" class="scan-list"></div>
+        <div id="scanNote" class="scan-note"></div>
+        <div class="row end">
+          <button id="scanCancel" class="mini ghost">取消选择</button>
+          <button id="scanOk" class="mini primary" disabled>导入选中的 0 个</button>
+        </div>
+      </div>
+      <div class="row end">
+        <button id="addCancel" class="mini">取消</button>
+        <button id="addScan" class="mini ghost" title="逐个选择子项目并分别建立版本线">选择其中的子项目…</button>
+        <button id="addOk" class="mini primary" title="递归导入当前文件夹及所有子文件夹">导入整个文件夹</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ③ 主区 -->
+  <section class="main">
+
+    <!-- 视图一：项目详情 -->
+    <div class="view" id="viewProject">
+      <div class="tabbar" id="tabbar"></div>
+      <div class="crumbbar">
+        <span class="crumb" id="crumb">—</span>
+        <!-- 从文件夹看板点进预览之后，「回看板」的那一步。放在这里而不是中间画面里，
+             是因为预览一铺开就没有位置了，而这一步恰恰是在看预览时才想起来要用。 -->
+        <button id="boardBackBtn" class="ghost board-back hidden" title="退回刚才那一层文件夹看板">← 看板</button>
+        <div class="spacer"></div>
+        <div class="viewport-switch" id="vpSwitch">
+          <button data-vp="desktop" class="on">桌面</button>
+          <button data-vp="tablet">平板</button>
+          <button data-vp="mobile">手机</button>
+        </div>
+        <button id="editBtn" class="ghost">编辑源码</button>
+        <button id="weBtn" class="ghost">编辑文本</button>
+        <button id="pickBtn" class="ghost">点选元素</button>
+        <button id="compareBtn" class="ghost">并排对比</button>
+        <button id="publishBtn" class="ghost primary-ghost">发布</button>
+      </div>
+
+      <div class="stage" id="stage">
+        <div id="emptyMain" class="empty">
+          请在左侧导入 agent 的工作目录。<br>
+          <span>工具将监听该目录，agent 每次写入文件时自动存一版。</span>
+        </div>
+
+        <div id="frames" class="frames hidden">
+          <div id="frameWrap" class="frame-wrap"><iframe id="frame" title="预览"></iframe></div>
+          <div id="compareWrap" class="compare-wrap hidden">
+            <div class="cmp">
+              <div class="cmp-head"><select id="cmpA"></select></div>
+              <iframe id="frameA" title="版本A"></iframe>
+            </div>
+            <div class="cmp">
+              <div class="cmp-head"><select id="cmpB"></select></div>
+              <iframe id="frameB" title="版本B"></iframe>
+            </div>
+          </div>
+        </div>
+
+        <!-- 文件夹看板：点文件夹先进这一屏，里面列着这个文件夹下**所有能打开的页面**，
+             点哪条才预览哪条。以前是内部替人选一个文件直接打开，常常不是想要的那个。 -->
+        <div id="dirBoard" class="dirboard hidden"></div>
+
+        <div id="newVerBar" class="newver hidden">
+          <span id="newVerText"></span>
+          <button id="newVerGo" class="mini">查看</button>
+          <button id="newVerX" class="mini ghost-x">×</button>
+        </div>
+
+        <!-- 改文字时的浮条：贴在预览底部。改成什么不能靠记忆——
+             改了几处要数出来，点「保存」之前还得能反悔。 -->
+        <div id="weBar" class="webar hidden">
+          <span id="weHint">点击页面上要修改的文本，直接编辑</span>
+          <span id="weCount" class="we-count">已改 0 处</span>
+          <button id="weSave" class="mini primary">保存</button>
+          <button id="weCancel" class="mini">放弃</button>
+          <button id="weDone" class="mini ghost-x" title="退出文本编辑">×</button>
+        </div>
+
+        <div id="diffDrawer" class="drawer hidden">
+          <div class="drawer-head">
+            <span id="diffTitle">变更</span>
+            <button id="diffClose" class="mini">关闭</button>
+          </div>
+          <div id="diffFiles" class="diff-files"></div>
+          <div id="diffBody" class="diff-body">
+            <div class="diff-empty">选择一个文件查看行级改动</div>
+          </div>
+        </div>
+
+        <!-- 编辑器抽屉：自己动手改源码。
+             改的是**工作目录里的真源**（不是快照），保存后立刻收一版 ——
+             这样改完那一刻预览就是新版本，不用再猜"到底改上没改上"。
+             只在快照里存在的文件会被标成只读，界面上明说。 -->
+        <div id="editDrawer" class="drawer edit-drawer hidden">
+          <div class="drawer-head">
+            <span id="editTitle">编辑</span>
+            <div class="drawer-head-r">
+              <span id="editDirty" class="edit-dirty hidden">● 未保存</span>
+              <button id="editSave" class="mini">保存</button>
+              <button id="editClose" class="mini ghost-x">关闭</button>
+            </div>
+          </div>
+          <div id="editFiles" class="edit-files"></div>
+          <div class="edit-body">
+            <div id="editGutter" class="edit-gutter"></div>
+            <textarea id="editText" spellcheck="false" autocapitalize="off"
+              autocomplete="off" autocorrect="off" wrap="off"></textarea>
+          </div>
+          <div id="editFoot" class="edit-foot"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 视图二：中台看板 -->
+    <div class="view hidden" id="viewBoard">
+      <div class="crumbbar">
+        <span class="crumb">中台看板 · 跨项目总览</span>
+        <span class="board-sub" id="boardSub"></span>
+        <div class="spacer"></div>
+        <!-- 模板开关：两套画法就在这一屏上切换。
+             以前只能「设置 → 中台 → 用哪套模板」换，那是「改变软件形态」的动作，
+             拿来对比着看太绕。点了会写进设置，下次进来还是这套。
+             （项目日程不在这里 —— 它是独立插件，左栏那个图标。） -->
+        <div class="viewport-switch tpl-switch" id="boardTplSwitch" role="group" aria-label="中台模板">
+          <button data-tpl="classic" class="on" title="块状看板：指标带 / 推进漏斗 / 项目跟进表 / 工作热力 / 待办">经典</button>
+          <button data-tpl="live" title="实时交易仪表盘：K 线 / 项目网络 / 活跃矩阵 / 底部跑马灯">仪表盘</button>
+        </div>
+        <button id="boardRefresh" class="mini">刷新</button>
+      </div>
+      <!-- 两套模板共用这一个视图：classic = 块状看板，live = 实时交易仪表盘。
+           顶部那对按钮和 设置 → 中台 → 模板 改的是同一个键，两套读的是同一份数据。 -->
+      <div class="board-body" id="boardClassic">
+        <div class="board-col board-main">
+
+          <!-- 指标带：四个数，全部来自版本线，没有一个是估的 -->
+          <div class="kpis" id="boardKpis"></div>
+          <!-- 「今日在动」条：和上面四个数**不是一把尺子**——上面数收版，这里数文件改动。
+               为什么不做成第 5 张卡片：指标带在窄一点的窗口里一格不到 80px，
+               五格会把「近 7 天收版」挤成两行。横条随宽度伸缩，怎么变都不打架。 -->
+          <div class="kpi-act" id="boardAct"></div>
+          <!-- 一年里每天收了几个版本：一格一天 -->
+          <div class="bsec" id="bsecHeat">
+            <div class="bsec-head">工作热力
+              <span class="hint">绿 = 当日收版数 · 蓝 = 有改动但未收版 · 点击格子跳转至当天日记</span>
+            </div>
+            <div class="heatwrap" id="boardHeatmap"></div>
+          </div>
+
+          <!-- 今日进度：来自数据目录的每日活动账本（activity.json），不依赖项目导入 -->
+          <div class="bsec" id="bsecToday">
+            <div class="bsec-head"><span class="bsec-t">今日进度</span>
+              <span class="hint">今日有变更的目录：文件数 · 体积 · 最近时间 · 变更次数</span>
+              <div class="spacer"></div>
+              <button class="mini" id="todaySync"
+                title="立即扫描工作区（启动时自动执行，此处用于手动触发）">更新工作记录</button>
+            </div>
+            <div id="boardToday"></div>
+          </div>
+
+          <!-- 漏斗与转化率并排：左边看「还剩多少」，右边看「哪一步漏得多」。
+               两块合成一个模块开关：单留漏斗、不要转化率，看的人只会更糊涂。 -->
+          <div class="brow" id="bsecFlow">
+            <div class="bsec bsec-half">
+              <div class="bsec-head">推进漏斗
+                <span class="hint">导入 → 收版 → 反馈闭环 → 稳定迭代</span>
+              </div>
+              <div class="funnel" id="boardFunnel"></div>
+            </div>
+            <div class="bsec bsec-half">
+              <div class="bsec-head">阶段转化
+                <span class="hint">以上一层为基数</span>
+              </div>
+              <div class="conv" id="boardConv"></div>
+            </div>
+          </div>
+
+          <!-- 提示词：不用点进项目，在这里一次写给多个 -->
+          <div class="bsec" id="bsecPrompts">
+            <div class="bsec-head"><span class="bsec-t">提示词</span>
+              <span class="hint">勾选的项目各生成一份，写入各自的工作日志</span>
+              <div class="spacer"></div>
+              <button class="mini ghost" id="pmToggle">收起</button>
+            </div>
+            <div class="pm" id="pmBody">
+              <textarea id="pmText" spellcheck="false" placeholder="本轮需要 AI 完成的任务…&#10;⌘/Ctrl + Enter 直接发送。将同一指令下发至多个项目，通常适用于「按此规范统一修改」等横向要求。"></textarea>
+              <div class="pm-picks" id="pmPicks"></div>
+              <div class="pm-foot">
+                <span class="pm-hint" id="pmHint">尚未选择项目</span>
+                <div class="spacer"></div>
+                <button class="mini ghost" id="pmAll">全选</button>
+                <button class="mini ghost" id="pmNone">清空</button>
+                <button class="mini primary" id="pmSend">写进 0 个项目</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 项目跟进：原来分散在卡片墙和热力条里的信息，这里一行说清 -->
+          <div class="bsec" id="bsecTable">
+            <div class="bsec-head">项目跟进
+              <span class="hint">按「待处理方」排序，置顶项为当前最需关注的项目</span>
+            </div>
+            <div id="boardTable"></div>
+          </div>
+        </div>
+
+        <div class="board-col board-side">
+          <div class="bsec" id="bsecPending">
+            <div class="bsec-head"><span class="bsec-t">待办</span>
+              <span class="hint">未勾选的提示词 · 未闭环的反馈</span>
+              <span class="badge hidden" id="boardPendCount"></span>
+            </div>
+            <div class="pending" id="boardPending"></div>
+          </div>
+          <div class="bsec" id="bsecTokens">
+            <div class="bsec-head">免费额度
+              <span class="hint">点击即标记「今日已领」，次日自动重置</span>
+            </div>
+            <div class="tk-list" id="boardTokens"></div>
+          </div>
+          <div class="bsec" id="bsecDonut">
+            <div class="bsec-head">版本来源分布
+              <span class="hint">自动存版多，说明 agent 在运行</span>
+            </div>
+            <div class="donut-wrap" id="boardDonut"></div>
+          </div>
+          <div class="bsec" id="bsecFeed">
+            <div class="bsec-head">最近动态</div>
+            <div class="feed" id="boardFeed"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时交易仪表盘：DNLive 自己拉数据、自己画，和上面的块状看板互不干扰 -->
+      <div class="lv-host hidden" id="boardLive"></div>
+    </div>
+
+    <!-- 视图：项目日程（独立插件，不再挂在中台底下）
+         DNCal 自己拉 /api/cal，一张月历，一天一格，格里横条是那天动过的项目。
+         它自己画标题栏和翻月按钮，所以这一屏不需要 crumbbar。
+         右边那一竖栏是「范围 + 刷新 + 改动简介」：横条只能说明「哪天动了多少」，
+         要回答「动了什么」得有个地方摊开说，这就是那栏。 -->
+    <div class="view hidden" id="viewPlanner">
+      <div class="pl-wrap">
+        <div class="pcal-host" id="plannerHost"></div>
+        <aside class="pl-side" id="plSide">
+          <div class="pl-bar">
+            <select class="dw-scope pl-scope" id="plScope" title="只看某个文件夹里的项目"></select>
+            <button class="pl-btn" id="plRefresh" title="立即重新扫描">刷新</button>
+          </div>
+          <div class="pl-ctl">
+            <span class="pl-lab">横条维度</span>
+            <select class="dw-scope pl-auto" id="plDepth"
+                    title="「大类目录」将一个分类合并为一根；「具体项目」再下钻一层；「两级」下钻一层并在每根前标注所属大类">
+              <option value="0">大类目录</option>
+              <option value="1">具体项目</option>
+              <option value="2">两级（大类 / 项目）</option>
+            </select>
+          </div>
+          <!-- 规则：什么算「一个项目」。
+               「横条按」说的是「按哪一层看」，这里说的是「哪一层才算一层」——
+               两个一起决定一根横条管多大一片。默认收起：调好一次就不动，
+               常驻展开会把右栏往下顶掉一屏。 -->
+          <div class="pl-rule" id="plRule">
+            <button class="pl-rule-t" id="plRuleToggle" type="button" aria-expanded="false">
+              <span>规则</span>
+              <em id="plRuleSum">—</em>
+              <i class="pl-rule-ar">▾</i>
+            </button>
+            <div class="pl-rule-body hidden" id="plRuleBody">
+              <div class="pl-ctl pl-ctl-sub">
+                <span class="pl-lab">钻取层</span>
+                <select class="dw-scope pl-auto" id="plRounds"
+                        title="从所选文件夹向下钻取的层数。1 层 = 「AI项目」计为一根；3 层可到「行业研究 / 某投放项目…」">
+                  <option value="1">1 层</option>
+                  <option value="2">2 层</option>
+                  <option value="3">3 层</option>
+                  <option value="4">4 层</option>
+                </select>
+              </div>
+              <div class="pl-ctl pl-ctl-sub">
+                <span class="pl-lab">至少</span>
+                <select class="dw-scope pl-auto" id="plMinKids"
+                        title="文件夹内至少包含若干个「有内容」的子目录时，才将其拆分为多根横条">
+                  <option value="2">2 个</option>
+                  <option value="3">3 个</option>
+                  <option value="4">4 个</option>
+                  <option value="5">5 个</option>
+                  <option value="6">6 个</option>
+                </select>
+                <span class="pl-dim">有内容</span>
+              </div>
+              <label class="pl-chk" title="包含 package.json / .git / CLAUDE.md 等标记的目录视为正式项目，拆分后只会得到 public、lib 等子目录">
+                <input type="checkbox" id="plNoMarked">
+                <span>正式项目不拆分</span>
+              </label>
+              <!-- 拆细了之后一天可能落七八个项目，格子只放得下两三条。
+                   把它放在这里，是因为「横条多大一片」和「一格放几条」是同一个问题。 -->
+              <div class="pl-ctl pl-ctl-sub">
+                <span class="pl-lab">每格最多</span>
+                <select class="dw-scope pl-auto" id="plMax"
+                        title="单个格子内最多显示几条横条，超出部分合并为「+N」">
+                  <option value="2">2 条</option>
+                  <option value="3">3 条</option>
+                  <option value="4">4 条</option>
+                  <option value="5">5 条</option>
+                  <option value="6">6 条</option>
+                  <option value="8">8 条</option>
+                </select>
+              </div>
+              <div class="pl-rule-out">
+                <b id="plRuleCount">—</b><span>根横条</span>
+                <button class="mini ghost" id="plRuleList" type="button">查看清单</button>
+              </div>
+              <div class="pl-rule-names hidden" id="plRuleNames"></div>
+            </div>
+          </div>
+          <div class="pl-ctl">
+            <span class="pl-lab">自动刷新</span>
+            <select class="dw-scope pl-auto" id="plAuto" title="按固定间隔重新扫描">
+              <option value="0">不自动</option>
+              <option value="30">30 秒</option>
+              <option value="60">1 分钟</option>
+              <option value="180">3 分钟</option>
+              <option value="600">10 分钟</option>
+            </select>
+            <span class="pl-stamp" id="plStamp">—</span>
+          </div>
+          <!-- 导出这一屏当前的范围。把「会导出哪一段」写在按钮旁边，
+               不然用户点了导出才发现导的是整月、不是他盯着的那一格。 -->
+          <div class="pl-exp dl-entry">
+            <button class="pl-btn" id="plExport" title="将当前范围导出为开发日志">导出</button>
+            <span class="pl-expn" id="plExpNote">本月</span>
+          </div>
+          <div class="pl-body" id="plBody"></div>
+        </aside>
+      </div>
+    </div>
+    <!-- 视图三：日历 · 日记 -->
+    <!-- 视图：开发日志（导出）
+         一个专门的地方，因为「导出一份日志」要选范围、要看清楚会导出什么、要能重导。
+         放在设置里太深（那是一次性动作），挂在日历/日程右栏又太浅（那里只能一键导当前范围），
+         所以两面都有：这里是全的，右栏那个是快捷方式。 -->
+    <div class="view hidden" id="viewDevlog">
+      <div class="crumbbar">
+        <span class="crumb">开发日志 · 导出指定时间范围内的记录</span>
+        <span class="board-sub" id="dlSub"></span>
+        <div class="spacer"></div>
+        <button class="mini" id="dlOpen">打开导出目录</button>
+        <button class="mini primary" id="dlExport">导出</button>
+      </div>
+      <div class="dl-wrap">
+        <aside class="dl-side">
+          <div class="dl-sec">
+            <div class="dl-lab">时间范围</div>
+            <div class="dl-range">
+              <input type="date" id="dlFrom" class="dl-date">
+              <span class="dl-dash">→</span>
+              <input type="date" id="dlTo" class="dl-date">
+            </div>
+            <div class="dl-quick" id="dlQuick">
+              <button data-dl-span="today">今天</button>
+              <button data-dl-span="7">近 7 天</button>
+              <button data-dl-span="30">近 30 天</button>
+              <button data-dl-span="month">本月</button>
+            </div>
+          </div>
+          <div class="dl-sec">
+            <div class="dl-lab">范围</div>
+            <select class="dw-scope dl-scope" id="dlScope" title="只看某个文件夹里的项目">
+              <option value="">全部文件夹</option>
+            </select>
+          </div>
+          <div class="dl-sec">
+            <div class="dl-lab">导出内容</div>
+            <ul class="dl-what">
+              <li>每日各项目变更的文件数</li>
+              <li>当天收版版本、说明、增删改</li>
+              <li>项目档案里 agent 写的工作日志</li>
+            </ul>
+            <p class="dl-tip">不包含日记与捕获。文件数按「改动数」统计，与项目日程的横条采用同一口径。</p>
+          </div>
+          <div class="dl-sec">
+            <div class="dl-lab">导出记录<span class="dl-hn" id="dlHistN"></span></div>
+            <div class="dl-hist" id="dlHist"></div>
+          </div>
+        </aside>
+        <div class="dl-main">
+          <div class="dl-stat" id="dlStat">—</div>
+          <pre class="dl-prev" id="dlPrev"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 视图：每日额度（领取）
+         这一屏不是「看数据」，是**去做一件事**：把今天该领的都领掉，然后等下一天。
+         所以主体是清单 + 一颗「全部领取」；顶部只留一行「今天 300 / 500 token」和明天几点重置。 -->
+    <div class="view hidden" id="viewQuota">
+      <div class="crumbbar">
+        <span class="crumb">每日额度 · 点击领取</span>
+        <span class="board-sub" id="qpSub"></span>
+        <div class="spacer"></div>
+        <button class="mini" id="qpAdd">新增项</button>
+        <button class="mini" id="qpSet">设置</button>
+        <button class="mini primary" id="qpAll">全部领取</button>
+      </div>
+      <div class="qp-wrap">
+        <div class="qp-sum">
+          <div class="qp-big" id="qpBig">—</div>
+          <div class="qp-side">
+            <div class="qp-line" id="qpLine"></div>
+            <div class="qp-reset" id="qpReset"></div>
+          </div>
+        </div>
+        <div class="qp-list" id="qpList"></div>
+        <div class="qp-foot" id="qpFoot"></div>
+      </div>
+    </div>
+
+    <!-- 视图：长期任务
+         两类 agent 要分清楚：一种是「有事就开」，一种是「每天开一次，把当天那点免费额度用掉，
+         顺手把一件长期的事往前推一小步」。这一屏管后者。
+         主体是「agent × 任务」清单（今天领没领、用完没用完、任务是什么），
+         下面挂一个 prompt 生成器：输入任务、选 agent，套模板出一份可以直接粘给 agent 的话。 -->
+    <div class="view hidden" id="viewLtask">
+      <div class="crumbbar">
+        <span class="crumb">长期任务 · 每日推进</span>
+        <span class="board-sub" id="ltSub"></span>
+        <div class="spacer"></div>
+        <button class="mini" id="ltTplToggle">模板</button>
+        <button class="mini" id="ltRefresh">刷新</button>
+      </div>
+      <div class="lt-wrap">
+        <div class="lt-head">
+          <span class="lt-hint">此类 agent 每日启动一次：领取当日额度，并将长期任务向前推进一步。</span>
+          <div class="spacer"></div>
+          <span class="lt-count" id="ltCount"></span>
+        </div>
+        <div class="lt-list" id="ltList"></div>
+
+        <div class="lt-gen">
+          <div class="lt-ghead">生成长期任务 prompt</div>
+          <div class="lt-grow">
+            <select class="lt-agent" id="ltAgent" title="为指定 agent 生成"></select>
+            <div class="spacer"></div>
+            <button class="mini primary" id="ltGen">生成</button>
+          </div>
+          <textarea class="lt-ta" id="ltTaskText" rows="3"
+            placeholder="该 agent 需长期执行的任务。例：将「某投放项目养殖」的资料整理为一份可发布的综述，从 2024 年的政策文件开始。"></textarea>
+          <div class="lt-grow">
+            <span class="lt-hint" id="ltGenTip">生成后可直接粘贴给 agent；点击「存到该 agent」，次日沿用同一口径继续。</span>
+            <div class="spacer"></div>
+            <button class="mini" id="ltCopy">复制</button>
+            <button class="mini" id="ltSave">存到该 agent</button>
+          </div>
+          <textarea class="lt-ta lt-out" id="ltOut" rows="8" readonly placeholder="生成的 prompt 将显示在此处"></textarea>
+        </div>
+
+        <div class="lt-tpl hidden" id="ltTplBox">
+          <div class="lt-ghead">专用 prompt 模板
+            <span class="lt-hint">可用占位符：{{任务}} {{agent}} {{额度}} {{日期}} {{进度文件}}</span>
+          </div>
+          <textarea class="lt-ta" id="ltTpl" rows="10"></textarea>
+          <div class="lt-grow">
+            <span class="lt-hint">修改仅影响此后生成的 prompt，已保存的内容不受影响。</span>
+            <div class="spacer"></div>
+            <button class="mini ghost" id="ltTplReset">恢复默认</button>
+            <button class="mini primary" id="ltTplSave">保存模板</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="viewAi">
+      <div class="crumbbar">
+        <span class="crumb">AI 口径 · 按推进方查看项目</span>
+        <span class="board-sub" id="aiSub"></span>
+        <div class="spacer"></div>
+        <button class="mini" id="aiRefresh">刷新</button>
+      </div>
+      <div class="lt-wrap">
+        <div class="lt-head">
+          <div class="seg" id="aiSeg">
+            <button data-m="agent">按 agent</button>
+            <button data-m="model">按模型</button>
+          </div>
+          <input type="month" id="aiMonth" title="选择月份">
+          <div class="spacer"></div>
+          <span class="lt-count" id="aiCount"></span>
+        </div>
+        <div class="lt-hint ai-lead">
+          文件次数、活跃天数与「项目日程」采用同一数据源（按天扫描文件），再按收版时刻分段归入**当时**的口径 ——
+          与进入某一天后「按 AI 分开」使用同一拆分规则，因此两处结果必然一致；当日未收版则按项目当前的
+          agent / 模型计算。版本数按每版收版时记录的口径统计。无法识别的归入「待确认」。
+        </div>
+        <div class="ai-list" id="aiList"></div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="viewJournal">
+      <div class="crumbbar">
+        <span class="crumb">统一日志 · 全站共用的一份记录</span>
+        <span class="board-sub" id="jnSub"></span>
+        <div class="spacer"></div>
+        <button class="mini" id="jnRepair" title="从各项目的 .demonotes 恢复至主账">恢复日志</button>
+        <button class="mini" id="jnRefresh">刷新</button>
+      </div>
+      <div class="lt-wrap">
+        <div class="lt-head">
+          <select class="dw-scope" id="jnType" title="只看某一类动作">
+            <option value="">全部动作</option>
+          </select>
+          <select class="dw-scope" id="jnDir" title="只看某个文件夹">
+            <option value="">全部文件夹</option>
+          </select>
+          <input class="nv-search" id="jnQ" placeholder="搜项目名 / 说明…" spellcheck="false">
+          <div class="spacer"></div>
+          <span class="lt-count" id="jnCount"></span>
+        </div>
+        <div class="lt-hint ai-lead">
+          开发日志、日历、项目日程均读取同一份数据，不会出现「日历显示当日有变更、导出中查询不到」的情况。
+          每条记录写入两处：软件数据目录（journal/年月.jsonl）一份，项目自身的
+          <code>.demonotes/journal.jsonl</code>（以及供阅读的 <code>工作日志.md</code>）一份 ——
+          任一侧缺失均可使用上方的「恢复日志」找回。项目移出或删除后，该记录仍保留在此处。
+        </div>
+        <div class="jn-store" id="jnStore"></div>
+        <div class="jn-list" id="jnList"></div>
+      </div>
+    </div>
+
+    <div class="view hidden" id="viewCalendar">
+      <div class="crumbbar">
+        <span class="crumb">日历 · 每日更新的项目</span>
+        <span class="board-sub" id="calSub"></span>
+        <div class="spacer"></div>
+        <button class="mini" id="calPrev">‹</button>
+        <span class="cal-title" id="calTitle"></span>
+        <button class="mini" id="calNext">›</button>
+        <button class="mini" id="calToday">今天</button>
+      </div>
+      <div class="cal-wrap">
+        <div class="cal-left">
+          <div class="cal-grid" id="calGrid"></div>
+          <div class="cal-legend">
+            <span><i class="dt-v"></i> 版本</span>
+            <span><i class="dt-a"></i> 有改动（没收版）</span>
+            <span><i class="dt-n"></i> 日记</span>
+            <span><i class="dt-c"></i> 捕获</span>
+          </div>
+        </div>
+        <div class="cal-right">
+          <div class="day-head">
+            <span class="day-title" id="dayTitle">—</span>
+            <span class="day-meta" id="dayMeta"></span>
+            <div class="spacer"></div>
+            <!-- 导出入口就放标题这一行：这一栏下面全是「当天有什么」，
+                 塞在最底下会被日记框顶出视口，而导出本来就是「看完顺手导一份」的动作。 -->
+            <button class="mini ghost dl-entry" id="dayExpDay" title="将当天的开发日志导出为 markdown">导出当日</button>
+            <button class="mini ghost dl-entry" id="dayExpMon" title="将本月完整导出">整月</button>
+          </div>
+          <!-- 这一栏是「这天各项目有没有更新」，主体是自动检测出来的东西。
+               日记是附加功能，默认折起来——放进来的顺序原来按「我知道自己在写日记」排，
+               可打开日历的人是要确认「我今天干的活记上了没有」。日记框是 flex:1，
+               一展开就把更新列表全顶出视口，1280×800 下一个字都看不见。 -->
+          <div class="day-work">
+            <!-- 这一行的主语会随下拉变：选「全部」时是「今天哪些项目有更新」（按目录），
+                 选某个文件夹后变成「那个文件夹里各项目的干活量」。同一个位置，
+                 两种粒度——因为用户问的是同一个问题「我今天都干了啥」，
+                 只是回答的粗细不同，不该给他两个入口。 -->
+            <div class="dw-head">
+              <span class="dw-head-t" id="dwHeadTitle">今日更新的项目</span>
+              <div class="spacer"></div>
+              <select class="dw-scope" id="dwScope" title="按项目查看 / 按目录查看，并可选择文件夹">
+                <option value="">按项目 · 全部</option>
+              </select>
+            </div>
+            <div class="dw-list" id="dayWorkList"></div>
+          </div>
+          <div class="day-caps" id="dayCaps">
+            <div class="dc-head">
+              当天的捕获 <span class="badge hidden" id="dayCapCount"></span>
+              <div class="spacer"></div>
+              <button class="mini ghost" id="dayCapNew" data-kbd-title="记一条">记一条</button>
+            </div>
+            <div class="dc-list" id="dayCapList"></div>
+          </div>
+          <div class="day-diary" id="dayDiary">
+            <button class="dd-bar" id="dayDiaryToggle">
+              <span class="dd-caret">▸</span><span>日记</span>
+              <span class="dd-hint" id="dayDiaryHint">未填写</span>
+            </button>
+            <div class="dd-body hidden" id="dayDiaryBody">
+              <textarea id="dayText" spellcheck="false" placeholder="今日工作内容、想法与后续计划…&#10;&#10;此处内容将保存至 日记/日期.md。上方的更新由系统自动扫描生成，与日记分开存储。"></textarea>
+              <div class="day-actions">
+                <span class="day-saved" id="daySaved"></span>
+                <div class="spacer"></div>
+                <span class="day-hint">停止输入约 1 秒自动保存</span>
+                <button class="mini primary" id="daySave">保存</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 视图四：数据视图（按标签/状态汇总） -->
+    <div class="view hidden" id="viewNotes">
+      <div class="crumbbar">
+        <span class="crumb">数据视图</span>
+        <div class="spacer"></div>
+        <input id="nvSearch" class="nv-search" placeholder="搜标题 / 标签…" spellcheck="false">
+        <button class="mini" id="nvRefresh">刷新</button>
+        <button class="mini primary" id="nvNew">从模板新建</button>
+      </div>
+      <div class="nv-wrap">
+        <div class="nv-left">
+          <div class="nv-filters" id="nvFilters"></div>
+          <div class="nv-list" id="nvList"></div>
+        </div>
+        <div class="nv-editor hidden" id="nvEditor">
+          <div class="nve-head">
+            <span class="nve-title" id="nveTitle">—</span>
+            <div class="spacer"></div>
+            <button class="mini" id="nveDelete">删除</button>
+            <button class="mini primary" id="nveSave">保存</button>
+          </div>
+          <div class="nve-meta" id="nveMeta"></div>
+          <textarea id="nveText" spellcheck="false" placeholder="从左侧选择一篇笔记开始编辑"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- 视图五：设置 -->
+    <div class="view hidden" id="viewSettings">
+      <div class="set-wrap">
+        <aside class="set-side">
+          <div class="set-search">
+            <input id="setSearch" placeholder="搜索设置…" spellcheck="false">
+          </div>
+          <nav class="set-nav" id="setNav"></nav>
+          <div class="set-side-foot">
+            <button id="setReset" class="mini wide ghost">恢复默认设置</button>
+          </div>
+        </aside>
+        <section class="set-main">
+          <div class="set-body" id="setBody"></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ④ 右侧属性面板 -->
+  <aside class="inspector">
+    <div class="insp-head" id="propsHead">版本属性</div>
+    <div class="props" id="props"></div>
+
+    <!-- 工作进程：这个项目每天用哪些模型、干了什么、多少量。
+         一个项目常常用好几个模型来回换（今天 glm 改代码、明天 deepseek 查资料），
+         面上一个「用的什么模型」说明不了这些，所以按天摊开。数据来自本机 agent
+         的会话日志（只读），算账口径见 lib/timeline.js。 -->
+    <div class="insp-head">工作进程
+      <div class="spacer"></div>
+      <select class="tl-range" id="tlDays" title="显示最近多少天">
+        <option value="7">近 7 天</option>
+        <option value="14" selected>近 14 天</option>
+        <option value="30">近 30 天</option>
+        <option value="90">全部</option>
+      </select>
+      <button class="mini ghost" id="tlRefresh" title="重新扫描会话日志（默认使用缓存）">↻</button>
+    </div>
+    <div class="insp-body" id="timeline"></div>
+
+    <!-- 版本线：这个项目历次收的快照。
+         原来这些 v1 / v2 / … 挂在左边项目节点下面，看着像文件夹里的东西 ——
+         快照不是磁盘上的文件，混进目录树会骗人。左边现在只反映磁盘真实情况，
+         版本整体挪到这儿。 -->
+    <div class="insp-head">版本线
+      <div class="spacer"></div>
+      <span class="badge hidden" id="verLineCount"></span>
+      <button class="mini ghost" id="verSnap" title="立即存一版（不受自动收版开关限制）">＋ 收一版</button>
+    </div>
+    <div class="insp-body" id="verLine"></div>
+
+    <!-- 完整度：这一版作为「产出物 / 资料包」缺不缺东西。
+         简单计算在前端用版本清单直接算（不发请求）；
+         本地 / 线上 API 由服务端转发，Key 不落前端。 -->
+    <div class="insp-head">完整度
+      <div class="spacer"></div>
+      <span class="badge hidden" id="anaBadge"></span>
+      <button class="mini ghost" id="anaGo">分析</button>
+    </div>
+    <div class="insp-body" id="anaBody">
+      <div class="seg ana-seg" id="anaSeg">
+        <button data-m="simple">简单计算</button>
+        <button data-m="local">本地 API</button>
+        <button data-m="online">线上 API</button>
+      </div>
+      <div id="anaCfg"></div>
+      <div id="anaOut"><div class="ana-idle">选中版本后点击「分析」。</div></div>
+    </div>
+
+    <div class="insp-head">批注 <span class="badge hidden" id="noteCount"></span></div>
+    <div class="insp-body">
+      <div id="noteList" class="note-list"></div>
+      <div class="note-add">
+        <textarea id="noteText" rows="2" placeholder="例如：头图尺寸过大 / 三张卡片间距过窄"></textarea>
+        <div id="pickHint" class="pick-hint"></div>
+        <button id="addNote" class="mini primary">加批注</button>
+      </div>
+      <button id="genFeedback" class="wide ghost">将批注提交给 AI</button>
+      <p class="tip">批注关联至当前版本，提交时将写入 <code>_demonotes_feedback.md</code> 并复制一句提示语。</p>
+    </div>
+
+    <!-- 提示词：这一轮要 AI 做什么。存在项目档案目录的 daily.md 里，
+         agent 直接读文件就够了，不需要任何接口。 -->
+    <div class="insp-head">提示词
+      <span class="badge hidden" id="promptOpenCount"></span>
+      <div class="spacer"></div>
+      <button class="mini ghost" id="promptToBoard" title="在中台看板批量下发至多个项目">批量</button>
+    </div>
+    <div class="insp-body">
+      <div id="promptList" class="prompt-list"></div>
+      <div class="note-add">
+        <textarea id="promptText" rows="2" placeholder="本轮需要 AI 完成的任务，例如：放大首屏标题，提高暗色模式下的按钮对比度"></textarea>
+        <button id="promptAdd" class="mini primary">写进工作日志</button>
+      </div>
+      <p class="tip">保存至该项目的工作日志 <code>daily.md</code>「## 提示词」。
+        AI 完成后将勾选对应复选框，<b>已勾选不删除</b>——效果不佳时可返回重新下发。</p>
+    </div>
+  </aside>
+</div>
+
+<!-- ⑤ 底部状态栏 -->
+<div class="statusbar">
+  <span id="sbWatch"></span>
+  <span class="sb-sep">·</span>
+  <span id="sbHome"></span>
+  <div class="spacer"></div>
+  <span id="sbCur"></span>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<div id="fbModal" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head">已生成反馈 · 复制此句回复 agent</div>
+    <div class="modal-body">
+      <div id="fbPrompt" class="prompt-box"></div>
+      <div id="fbFile" class="file-line"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="fbCopy" class="mini primary">复制</button>
+      <button id="fbClose" class="mini">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 拖入遮罩：只要发现有文件被拖进窗口就盖上来。
+     盖住 iframe 是关键——预览区是独立的 iframe，不遮的话拖到预览上就收不到事件了。 -->
+<div id="dropOverlay" class="drop-overlay hidden">
+  <div class="drop-box">
+    <div class="drop-title" id="dropTitle">释放以复制一份至收件箱</div>
+    <div class="drop-sub" id="dropSub">html 文件 / 整个项目文件夹均可</div>
+    <div class="drop-bar hidden" id="dropBar"><i></i></div>
+    <div class="drop-list" id="dropList"></div>
+  </div>
+</div>
+
+<!-- 发布面板 -->
+<div id="pubModal" class="modal hidden">
+  <div class="modal-box pub-box" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      发布
+      <span class="pub-src" id="pubPath"></span>
+      <button class="mini ghost-x" id="pubClose">×</button>
+    </div>
+
+    <div class="pub-body">
+      <div class="pub-col pub-ctl">
+        <div class="pb-sec">
+          <div class="pb-t">发布范围</div>
+          <div class="seg" id="pubScope">
+            <button data-scope="file">当前文件</button>
+            <button data-scope="dir">整个文件夹</button>
+          </div>
+          <div class="pb-hint" id="pubScopeHint"></div>
+        </div>
+
+        <div class="pb-sec">
+          <div class="pb-t">模板</div>
+          <div class="themes" id="pubThemes"></div>
+          <div class="pb-hint">主题仅作用于 markdown 渲染生成的页面；文件夹内已有的 html 文件将原样导出。</div>
+        </div>
+
+        <div class="pb-sec">
+          <div class="pb-t">产物</div>
+          <div class="seg tall" id="pubTarget">
+            <button data-target="dir">导出到文件夹</button>
+            <button data-target="zip">下载 ZIP</button>
+            <button data-target="single">单文件 HTML</button>
+          </div>
+          <div class="pb-path">
+            <span id="pubDest"></span>
+            <button class="mini" id="pubDestPick">选位置</button>
+          </div>
+        </div>
+
+        <div class="pb-sec">
+          <div class="pb-t">选项</div>
+          <label class="pb-opt">
+            <input type="checkbox" id="pubInline">
+            <span>单文件导出时内联图片资源</span>
+          </label>
+          <input id="pubAuthor" class="pb-input" placeholder="页脚署名（可留空）" spellcheck="false">
+        </div>
+
+        <div class="pb-sec">
+          <div class="pb-t">产物清单 <span class="pb-cnt" id="pubCount"></span></div>
+          <div class="pb-list" id="pubList"></div>
+          <div class="pb-warn hidden" id="pubWarn"></div>
+        </div>
+      </div>
+
+      <div class="pub-col pub-view">
+        <div class="pub-preview">
+          <div class="pv-head">
+            <span>效果预览</span>
+            <button class="mini" id="pubPrevRun">重新渲染</button>
+          </div>
+          <iframe id="pubFrame" title="发布效果预览"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <span class="pub-foot-tip" id="pubTip"></span>
+      <div class="spacer"></div>
+      <button class="mini" id="pubOpenDir">打开导出目录</button>
+      <button class="mini primary" id="pubGo">发布</button>
+    </div>
+  </div>
+</div>
+
+<!-- 快速捕获浮层 -->
+<div id="capModal" class="cap-modal hidden">
+  <div class="cap-box">
+    <div class="cap-head">
+      <span>快速捕获</span>
+      <span class="cap-key" data-kbd>⌘⇧K</span>
+      <button class="mini ghost-x" id="capClose">×</button>
+    </div>
+    <div class="cap-kinds" id="capKinds"></div>
+    <textarea id="capText" spellcheck="false" placeholder="记录任意内容。Enter 保存，Shift+Enter 换行。"></textarea>
+    <div class="cap-foot">
+      <span class="cap-hint">将按时间追加至 <code>捕获/今天.md</code>，可在日历右栏「当天的捕获」中查看</span>
+      <div class="spacer"></div>
+      <button class="mini primary" id="capSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 从模板新建 -->
+<div id="tplModal" class="modal hidden">
+  <div class="modal-box tpl-box">
+    <div class="modal-head">从模板新建</div>
+    <div class="modal-body">
+      <div class="tpl-list" id="tplList"></div>
+      <input id="tplTitle" class="tpl-title-input" placeholder="标题（留空则使用模板名 + 今日）" spellcheck="false">
+    </div>
+    <div class="modal-foot">
+      <span class="tip">模板存放于 数据目录/notes/模板，可直接修改或新增 .md 文件</span>
+      <div class="spacer"></div>
+      <button class="mini" id="tplCancel">取消</button>
+      <button class="mini primary" id="tplOk">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 项目档案：记忆 + 规划/日志，两份都放在数据目录 docs/<id>/ 下，不进项目文件夹 -->
+<div id="docsModal" class="modal hidden">
+  <div class="modal-box docs-box">
+    <div class="modal-head">
+      项目档案 · <span id="docsName">—</span>
+      <div class="spacer"></div>
+      <button class="mini" id="docsCopyPrompt" title="粘贴给任意 AI，使其了解需读写的文件">复制给 AI 的说明</button>
+      <button class="mini ghost-x" id="docsClose">×</button>
+    </div>
+    <div class="modal-body docs-body">
+      <div class="docs-pane">
+        <div class="docs-pane-head">
+          记忆 <code>memory.md</code>
+          <div class="spacer"></div>
+          <span class="docs-save" id="docsMemSaved"></span>
+          <button class="mini" id="docsMemSave">保存</button>
+        </div>
+        <textarea id="docsMemory" spellcheck="false" placeholder="长期记忆：项目定位、已有约定、已排除的方案与已确定的决策。&#10;请勿记录流水账——相关内容请见右侧日志。"></textarea>
+      </div>
+
+      <!-- 提示词。这里是「账本」，AI 自己把方框勾上，界面只显示不代勾。 -->
+      <div class="docs-pane">
+        <div class="docs-pane-head">
+          提示词 <span class="hint" id="docsPromptStat"></span>
+          <div class="spacer"></div>
+          <button class="mini ghost" id="docsPromptCopy" title="将未勾选的提示词整理为一段文本，复制给 AI">复制待办</button>
+        </div>
+        <div class="docs-prompts" id="docsPrompts"></div>
+        <div class="docs-add">
+          <input id="docsPromptNew" placeholder="新增提示词，回车保存" spellcheck="false">
+        </div>
+        <div class="docs-arch" id="docsArch"></div>
+      </div>
+
+      <div class="docs-pane">
+        <div class="docs-pane-head">
+          规划 + 日志 <code>daily.md</code>
+          <div class="spacer"></div>
+          <button class="mini" id="docsEnsure" title="文件不存在时补建一份模板">补建文件</button>
+        </div>
+        <div class="docs-plan" id="docsPlan"></div>
+        <div class="docs-add">
+          <input id="docsPlanNew" placeholder="新增规划，回车保存" spellcheck="false">
+        </div>
+        <div class="docs-loghead">日志 <span class="hint" id="docsLogCount"></span></div>
+        <div class="docs-log" id="docsLog"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/live.js"></script>
+<script src="/calendar.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demonotes · AI 产出物的版本主线</title>
+<meta name="description" content="盯住 agent 的工作目录自动存版，翻版本线、并排对比、写批注交给 AI。本地运行，数据不出机器。">
+<style>
+:root{
+  --bg:#f8faf9; --panel:#fff; --ink:#0f1a16; --ink2:#48605a; --ink3:#7d938c;
+  --line:#e3ebe7; --green:#12735a; --green-l:#e6f4ee; --code:#0e1512;
+  --shadow:0 1px 2px rgba(15,26,22,.04), 0 12px 32px -12px rgba(15,26,22,.16);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:var(--green)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+
+/* ---------- 顶栏 ---------- */
+.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);background:rgba(248,250,249,.82);
+  border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:62px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.3px}
+.logo i{width:26px;height:26px;border-radius:8px;background:var(--green);display:inline-block;
+  position:relative}
+.logo i::after{content:"";position:absolute;inset:7px 7px auto 7px;height:3px;border-radius:2px;background:#fff;
+  box-shadow:0 6px 0 #fff,0 12px 0 rgba(255,255,255,.5)}
+.top nav{display:flex;gap:26px;font-size:14px}
+.top nav a{color:var(--ink2);text-decoration:none}
+.top nav a:hover{color:var(--ink)}
+
+/* ---------- Hero ---------- */
+.hero{padding:76px 0 40px;text-align:center}
+.tag{display:inline-block;padding:5px 13px;border-radius:999px;background:var(--green-l);
+  color:var(--green);font-size:13px;font-weight:600;letter-spacing:.2px}
+.hero h1{font-size:clamp(34px,5vw,58px);line-height:1.14;letter-spacing:-1.2px;margin:20px 0 18px}
+.hero h1 em{font-style:normal;color:var(--green)}
+.hero p.lead{max-width:640px;margin:0 auto;color:var(--ink2);font-size:18px}
+.cta{display:flex;gap:12px;justify-content:center;margin:32px 0 10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 24px;border-radius:10px;
+  text-decoration:none;font-size:15px;font-weight:600;border:1px solid transparent}
+.btn.p{background:var(--green);color:#fff}
+.btn.p:hover{background:#0e6350}
+.btn.s{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.btn.s:hover{border-color:#c9d8d2}
+.note{color:var(--ink3);font-size:13px;margin-top:14px}
+
+/* ---------- 模拟窗口 ---------- */
+.app{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+  overflow:hidden;margin:26px 0 0}
+.appbar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fbfdfc;border-bottom:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;background:#dfe8e4}
+.appbar .title{margin-left:8px;font-size:12.5px;color:var(--ink3)}
+.appbar .spacer{flex:1}
+.appbar .seg{display:flex;background:#eef4f1;border-radius:8px;padding:3px;font-size:12.5px}
+.appbar .seg button{border:0;background:none;padding:5px 12px;border-radius:6px;cursor:pointer;
+  color:var(--ink2);font-size:12.5px;font-family:inherit}
+.appbar .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,26,22,.1)}
+.body{display:grid;grid-template-columns:250px 1fr 268px;min-height:460px}
+@media(max-width:980px){.body{grid-template-columns:1fr}.side.r,.inspector{display:none}}
+
+/* 左栏：版本线 */
+.side{border-right:1px solid var(--line);padding:14px 0;background:#fcfefd}
+.side h4{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--ink3);
+  padding:0 16px 8px}
+.proj{display:flex;align-items:center;gap:9px;padding:9px 16px;font-size:13.5px}
+.proj .ic{width:18px;height:18px;border-radius:5px;background:var(--green-l);color:var(--green);
+  display:grid;place-items:center;font-size:11px;font-weight:700}
+.proj b{flex:1;font-weight:600}
+.proj span{color:var(--ink3);font-size:12px}
+.ver{padding:9px 16px;cursor:pointer;border-left:2px solid transparent;display:block;
+  transition:background .12s}
+.ver:hover{background:#f4faf7}
+.ver.on{background:var(--green-l);border-left-color:var(--green)}
+.ver .r1{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.ver .r1 b{font-weight:600}
+.ver .r1 .num{margin-left:auto;font-size:12px;color:var(--ink3)}
+.ver .r2{margin-top:3px;font-size:12px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chg{font-size:11.5px;font-variant-numeric:tabular-nums}
+.chg span{margin-right:6px;font-variant-numeric:tabular-nums}
+.chg .a{color:#1a7f52}.chg .m{color:#8a6d1f}.chg .d{color:#a33}
+
+/* 中栏：预览 */
+.stage{background:#eef2f0;padding:16px;position:relative}
+.stage iframe{width:100%;height:100%;min-height:430px;border:0;border-radius:8px;background:#fff;
+  box-shadow:0 1px 3px rgba(15,26,22,.08)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmp iframe{min-height:430px}
+
+/* 右栏：属性 */
+.inspector{border-left:1px solid var(--line);padding:16px;background:#fcfefd;font-size:13px}
+.inspector h5{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--ink3);margin-bottom:10px}
+.kv{display:grid;grid-template-columns:64px 1fr;gap:6px 8px;font-size:12.5px;line-height:1.6}
+.kv .k{color:var(--ink3)}
+.kv .v{color:var(--ink);word-break:break-all}
+.badge{display:inline-block;padding:1px 7px;border-radius:5px;background:var(--green-l);color:var(--green);
+  font-size:11.5px}
+.notes{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.notes textarea{width:100%;height:56px;resize:none;border:1px solid var(--line);border-radius:8px;
+  padding:8px;font:12.5px/1.6 inherit;color:var(--ink2);background:#fff}
+.notes button{margin-top:8px;width:100%;padding:8px;border:0;border-radius:8px;background:var(--green);
+  color:#fff;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer}
+.hint{font-size:11.5px;color:var(--ink3);margin-top:8px;line-height:1.5}
+
+/* ---------- 章节 ---------- */
+section{padding:72px 0}
+section h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.5px;margin-bottom:10px}
+section .sub{color:var(--ink2);max-width:620px;margin-bottom:34px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+.feat h3{font-size:16px;margin-bottom:8px}
+.feat p{color:var(--ink2);font-size:14.5px}
+.feat code{background:#f2f6f4;padding:1px 6px;border-radius:4px;font-size:13px}
+
+table.t{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;overflow:hidden}
+table.t th,table.t td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}
+table.t th{background:#f6faf8;font-weight:600;font-size:13px;color:var(--ink2)}
+table.t tr:last-child td{border-bottom:0}
+table.t td.n{font-variant-numeric:tabular-nums}
+
+pre{background:var(--code);color:#dfeee8;padding:18px 20px;border-radius:12px;overflow:auto;
+  font:13.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace}
+pre .c{color:#6f8b83}
+pre .g{color:#6ee7a8}
+
+footer.f{border-top:1px solid var(--line);padding:30px 0;color:var(--ink3);font-size:13.5px}
+footer.f .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <div class="logo"><i></i>Demonotes</div>
+  <nav>
+    <a href="#demo">试用</a>
+    <a href="#features">功能</a>
+    <a href="#how">原理</a>
+    <a href="#start">开始</a>
+  </nav>
+</div></header>
+
+<div class="wrap">
+  <div class="hero">
+    <span class="tag">本地运行 · 数据不出机器</span>
+    <h1>AI 产出物的<br><em>版本主线</em></h1>
+    <p class="lead">agent 每写一次文件就自动存一版。翻版本线、并排对比、写批注交给它改 ——
+      你和 AI 始终停在「同一版」上对话。</p>
+    <div class="cta">
+      <a class="btn p" href="#demo">先在这儿试一下</a>
+      <a class="btn s" href="#start">在自己机器上运行</a>
+    </div>
+    <div class="note">下面是可点的模拟界面，数据是假的，交互是真的。</div>
+  </div>
+</div>
+
+<!-- ============ 模拟界面 ============ -->
+<div class="wrap" id="demo">
+  <div class="app">
+    <div class="appbar">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="title" id="appTitle">潮汐 · 营销落地页 / v4</span>
+      <span class="spacer"></span>
+      <span class="seg">
+        <button id="btnSingle" class="on">单页</button>
+        <button id="btnCompare">并排对比</button>
+      </span>
+    </div>
+    <div class="body">
+      <div class="side l">
+        <h4>项目 / 版本线</h4>
+        <div class="proj"><span class="ic">潮</span><b>潮汐 · 营销落地页</b><span>4</span></div>
+        <div id="verList"></div>
+      </div>
+
+      <div class="stage">
+        <div id="singleWrap" style="height:100%">
+          <iframe id="frame" src="preview/v4.html" title="预览"></iframe>
+        </div>
+        <div id="cmpWrap" class="cmp" style="display:none">
+          <iframe id="frameA" src="preview/v1.html" title="版本 A"></iframe>
+          <iframe id="frameB" src="preview/v4.html" title="版本 B"></iframe>
+        </div>
+      </div>
+
+      <div class="inspector">
+        <h5>版本属性</h5>
+        <div class="kv">
+          <span class="k">当前版本</span><span class="v" id="pVer">v4</span>
+          <span class="k">收版时间</span><span class="v" id="pTime">2 分钟前</span>
+          <span class="k">来源</span><span class="v" id="pSrc">自动收版</span>
+          <span class="k">文件数</span><span class="v" id="pFiles">2 个</span>
+          <span class="k">入口文件</span><span class="v"><span class="badge">index.html</span></span>
+          <span class="k">本次变更</span><span class="v" id="pChg">+1 −0</span>
+        </div>
+        <div class="notes">
+          <h5 style="margin-bottom:8px">批注</h5>
+          <textarea placeholder="例如：头图太大 / 三张卡片间距太挤"></textarea>
+          <button id="btnFb">生成反馈交给 AI</button>
+          <div class="hint" id="fbHint">会写成 <code>_demonotes_feedback.md</code> 放在项目目录，再把一句话放进剪贴板。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 功能 ============ -->
+<section id="features"><div class="wrap">
+  <h2>它解决的四件事</h2>
+  <p class="sub">卡住的从来不是「生成」，是版本、差异、上下文和断链。</p>
+  <div class="grid3">
+    <div class="feat"><h3>版本散了</h3><p>agent 直接覆盖，旧版就没了；手动另存又变成 <code>xxx(1).html</code>、<code>xxx-final.html</code>。现在每次写出都留底，带时间、来源和改动清单。</p></div>
+    <div class="feat"><h3>改了啥看不见</h3><p>每一版都记着「相对上一版改了什么」。版本线上一眼看到 <code>+2 −1</code>，点进去走行级 diff。</p></div>
+    <div class="feat"><h3>回 AI 要重铺上下文</h3><p>对着某一版写批注，一键生成交接单写进项目目录。agent 自己读，你不用搬一行代码。</p></div>
+    <div class="feat"><h3>手机端断链</h3><p>同一 WiFi 打开内网地址就能翻版本、看预览、写批注。数据还在电脑上，手机只是查看端。</p></div>
+    <div class="feat"><h3>多文件项目</h3><p>递归监听整个文件夹，一次任务连写多个文件按 3 秒静默合并成一版，不是上百个碎片。</p></div>
+    <div class="feat"><h3>顺手发布</h3><p>markdown 目录一键渲染成站点，四套模板、CSS 全内联，离线双击就能看。</p></div>
+  </div>
+</div></section>
+
+<!-- ============ 原理 ============ -->
+<section id="how" style="background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+  <div class="wrap">
+    <h2>两个端口，和一份 KB 级索引</h2>
+    <p class="sub">两个设计决定，决定了它好不好用。</p>
+    <div class="grid3" style="margin-bottom:26px">
+      <div class="feat"><h3>为什么是两个端口</h3><p><code>7700</code> 主界面，<code>7701</code> 预览。必须不同源 —— iframe 才能同时给 <code>allow-scripts</code> 和 <code>allow-same-origin</code>，页面里的 <code>localStorage</code>、相对路径 fetch 才正常。同端口等于把沙箱拆了。</p></div>
+      <div class="feat"><h3>大对象留在盘上</h3><p>像 git 那样：<code>manifest.json</code> 存全量清单（2 万文件约 4MB），只在对比 / diff 时读；<code>index.json</code> 每版一行摘要，KB 级，所有列表都走它。</p></div>
+      <div class="feat"><h3>指纹也缓存</h3><p><code>(大小, mtime, ctime)</code> 三者都没变就复用上次的 sha256。2 万文件的项目，从「每版把整盘读一遍」降到只 stat。</p></div>
+    </div>
+    <table class="t">
+      <tr><th>接口</th><th>优化前</th><th>优化后</th></tr>
+      <tr><td><code>/api/projects</code></td><td class="n">259ms / 4.1MB</td><td class="n">2ms / 23KB</td></tr>
+      <tr><td><code>/api/cal</code></td><td class="n">902ms</td><td class="n">3ms</td></tr>
+      <tr><td><code>/api/board</code></td><td class="n">204ms</td><td class="n">6ms</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 开始 ============ -->
+<section id="start"><div class="wrap">
+  <h2>在自己机器上跑</h2>
+  <p class="sub">需要 Node 22+。没有账号、没有云、没有遥测。</p>
+  <pre><span class="c"># 克隆并启动</span>
+git clone &lt;repo&gt; demonotes
+cd demonotes
+node server.js
+
+<span class="c"># 打开</span>
+<span class="g">http://localhost:7700</span>
+<span class="c"># 点「+ 导入项目文件夹」，选你的 agent 工作目录</span></pre>
+  <p class="note" style="margin-top:14px">监听后端可选装 <code>chokidar</code>（更稳），不装会回退到 <code>fs.watch</code>。
+    也有 macOS 应用、Windows 安装包、Android APK 和双击即用的网页版的打包脚本。</p>
+</div></section>
+
+<footer class="f"><div class="wrap">
+  <span>Demonotes · MIT License</span>
+  <span>本页是静态演示，不收集任何数据。</span>
+</div></footer>
+
+<script>
+const VERS = [
+  { v:'v1', time:'20:53', src:'导入首版', files:2, note:'首版：首屏 + 三张卖点卡', chg:null, href:'preview/v1.html' },
+  { v:'v2', time:'20:53', src:'手动收版', files:2, note:'标题改口语化，补一张「免维护」卡', chg:{a:2,m:1,d:1}, href:'preview/v2.html' },
+  { v:'v3', time:'20:53', src:'自动收版', files:2, note:'首屏留白加大，卡片圆角调柔', chg:{a:0,m:1,d:0}, href:'preview/v3.html' },
+  { v:'v4', time:'20:53', src:'自动收版', files:2, note:'导航加「案例」入口', chg:{a:1,m:0,d:0}, href:'preview/v4.html' },
+];
+
+const $ = (s) => document.querySelector(s);
+const list = $('#verList');
+
+function chgHtml(c){
+  if(!c) return '<span style="color:#9db3ac">首个版本</span>';
+  return `<span class="chg"><span class="a">+${c.a}</span>${c.m ? `<span class="m">±${c.m}</span>` : ''}<span class="d">−${c.d}</span></span>`;
+}
+
+// 倒序：最新在上
+[...VERS].reverse().forEach((x) => {
+  const d = document.createElement('div');
+  d.className = 'ver' + (x.v === 'v4' ? ' on' : '');
+  d.dataset.v = x.v;
+  d.innerHTML = `<div class="r1"><b>${x.v}</b>${chgHtml(x.chg)}<span class="num">${x.time}</span></div>
+                 <div class="r2">${x.note}</div>`;
+  d.onclick = () => pick(x.v);
+  list.appendChild(d);
+});
+
+function pick(v){
+  const x = VERS.find((y) => y.v === v);
+  if(!x) return;
+  [...list.children].forEach((el) => el.classList.toggle('on', el.dataset.v === v));
+  $('#frame').src = x.href;
+  $('#pVer').textContent = x.v;
+  $('#pTime').textContent = x.time + ' 前';
+  $('#pSrc').textContent = x.src;
+  $('#pFiles').textContent = x.files + ' 个';
+  $('#pChg').innerHTML = chgHtml(x.chg);
+  $('#appTitle').textContent = '潮汐 · 营销落地页 / ' + x.v;
+  if(comparing){ $('#frameB').src = x.href; }
+}
+
+let comparing = false;
+$('#btnCompare').onclick = () => {
+  comparing = true;
+  $('#btnCompare').classList.add('on');
+  $('#btnSingle').classList.remove('on');
+  $('#singleWrap').style.display = 'none';
+  $('#cmpWrap').style.display = 'grid';
+  const cur = list.querySelector('.ver.on').dataset.v;
+  $('#frameB').src = VERS.find((x) => x.v === cur).href;
+  $('#frameA').src = 'preview/v1.html';
+  $('#appTitle').textContent = '潮汐 · 营销落地页 / v1 vs ' + cur;
+};
+$('#btnSingle').onclick = () => {
+  comparing = false;
+  $('#btnSingle').classList.add('on');
+  $('#btnCompare').classList.remove('on');
+  $('#cmpWrap').style.display = 'none';
+  $('#singleWrap').style.display = 'block';
+  const cur = list.querySelector('.ver.on').dataset.v;
+  $('#frame').src = VERS.find((x) => x.v === cur).href;
+  $('#appTitle').textContent = '潮汐 · 营销落地页 / ' + cur;
+};
+
+$('#btnFb').onclick = () => {
+  const btn = $('#btnFb');
+  btn.textContent = '已写好交接单';
+  $('#fbHint').innerHTML = '演示环境不写文件。真实版本会在项目目录生成 <code>_demonotes_feedback.md</code>，并把指令放进剪贴板。';
+  setTimeout(() => { btn.textContent = '生成反馈交给 AI'; }, 2200);
+};
+</script>
+</body>
+</html>

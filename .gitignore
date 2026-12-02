@@ -1,0 +1,32 @@
+# macOS / Windows 文件系统元数据
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# 依赖
+node_modules/
+
+# 构建产物（都能用 scripts 重新打出来）
+dist/
+macos/build/AppIcon.iconset/
+win/build/
+win/.cache/
+android/.cache/
+*.dmg
+*.exe
+*.apk
+*.zip
+
+# 签名密钥：绝不入库。
+# 自己打包 Android 时按 android/build.sh 里的说明生成，口令自己定。
+android/keystore/*.keystore
+
+# 本地配置 / 日志
+.env
+*.log
+
+# 编译/生成物（make-app.sh 会重新产出）
+macos/build/Demonotes
+macos/build/AppIcon.icns
+macos/build/AppIcon.iconset/

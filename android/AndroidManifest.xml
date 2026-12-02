@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Demonotes · Android
+
+  和另外两个端（macOS 的 Swift 外壳、Windows 的 WebView2 外壳）是同一个思路：
+  起一个 node 跑 server.js，再用系统浏览器内核把 127.0.0.1:7700 显示出来。
+  界面、接口、存储格式全都共用一份源码，不做第二套实现。
+
+  三处 Android 独有的东西：
+    extractNativeLibs="true"  —— node 必须以 lib*.so 的名字躺在 jniLibs 里，
+                                 由系统解压到 nativeLibraryDir，那里才允许被 exec。
+    usesCleartextTraffic       —— 访问的是 127.0.0.1 的 http，Android 9 起默认禁明文。
+    MANAGE_EXTERNAL_STORAGE    —— 要盯的是用户自己的目录（下载/文档），不是应用沙盒。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="cn.demonotes.app">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 11+ 的「所有文件访问」；9 及以下走老的读写权限 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+    <application
+        android:name=".App"
+        android:label="Demonotes"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:usesCleartextTraffic="true"
+        android:hardwareAccelerated="true"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".NodeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>
