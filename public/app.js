@@ -10102,6 +10102,44 @@
       if (current) loadPrompts().then(() => renderPrompts());
     }, 30000);
 
+    // 代码一变，页面自己刷一遍。
+    // 服务重启不会让已经打开的窗口重新加载 DOM —— 外壳的 WKWebView、浏览器标签
+    // 都还举着旧的那一份，于是「改了、重启了、按钮就是没有」，看着像没改。
+    // 这里轮询后端给的代码指纹（/api/build），一变就重载；
+    // 手上正开着弹窗、或编辑器里有没保存的内容时先按住，等闲下来再刷。
+    (function watchBuild() {
+      let cur = null;
+      let hold = false;
+      const busy = () => {
+        // 只认「真的挂在屏幕上」的那层：页面上常年躺着 4 个 .modal 外壳
+        // （发布 / 模板 / 档案 / 页内弹窗），带 .hidden 的不能算「有人在填东西」，
+        // 否则这个判断恒为真，自动刷新等于从来没生效过。
+        const m = [...document.querySelectorAll('.modal:not(.hidden)')]
+          .find((el) => el.getBoundingClientRect().width > 0);
+        if (m) return true;                                        // 弹窗开着
+        const dr = $('#editDrawer');
+        const dirty = $('#editDirty');
+        return !!(dr && !dr.classList.contains('hidden')
+          && dirty && !dirty.classList.contains('hidden'));          // 编辑器有未保存
+      };
+      const tick = async () => {
+        let stamp = null;
+        try {
+          const r = await fetch('/api/build', { cache: 'no-store' });
+          stamp = (await r.json()).stamp || null;
+        } catch (_) { return; }        // 服务正在重启，下一轮再说
+        if (!stamp) return;
+        if (cur && stamp !== cur) {
+          if (busy()) { hold = true; return; }
+          location.reload();
+          return;
+        }
+        if (!hold) cur = stamp;
+      };
+      tick();
+      setInterval(tick, 3000);
+    })();
+
     // 启动完成的标记：自动化和调试时靠它判断「现在可以操作了」，
     // 也顺手让样式表能给启动阶段加点淡入（见 style.css 的 [data-ready]）。
     document.body.dataset.ready = '1';

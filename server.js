@@ -4175,6 +4175,25 @@ async function handleApi(req, res, u) {
     return statsCache.data;
   }
 
+  // GET /api/build —— 给前端判断「代码换了没有」的指纹。
+  // 起因：改了 public 下的东西、重启服务，已经打开的窗口**不会**重新加载 ——
+  // WKWebView（外壳）/ 浏览器标签都还举着旧 DOM，人看到的永远是上一版界面，
+  // 于是「明明改了、按钮就是没有」。只 stat 三个文件，比读一遍便宜得多。
+  if (rest[0] === 'build' && method === 'GET') {
+    const stampOf = (rel) => {
+      try {
+        const st = fs.statSync(path.join(PUBLIC, rel));
+        return Math.round(st.mtimeMs).toString(36) + '-' + st.size.toString(36);
+      } catch (_) { return '0'; }
+    };
+    return json(res, 200, {
+      stamp: ['index.html', 'app.js', 'style.css'].map(stampOf).join('.'),
+      version: VERSION,
+      // 谁在服务：调试实例（DEMONOTES_HOME 指到 /tmp）和正式实例最容易搞混
+      home: store.HOME,
+    });
+  }
+
   if (rest[0] === 'config' && method === 'GET') {
     const c = store.readConfig();
     return json(res, 200, {

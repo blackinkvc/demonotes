@@ -177,7 +177,14 @@ VERSION="${VERSION:-0.9.11}"
 #          相邻同口径并成一段；详情栏「按 AI 分开」开关只翻状态不重取；
 #       d) 新页面 /api/ai + 左栏「AI 口径」：按 agent / 按模型看当月各自的
 #          项目数 / 文件次 / 活跃天 / 版本数（文件次和项目日程同一套数、同一把刀切段）。
-BUILD_NUM="${BUILD_NUM:-78}"
+# 79 —— 修「改完代码、重启服务，窗口里还是老界面」：服务重启不会让已经打开的
+#       WKWebView / 浏览器标签重新加载 DOM，人对着的永远是上一版。
+#       新增 `GET /api/build`（public 下三个文件的 mtime+size 指纹），前端每 3 秒
+#       轮一次，一变就 `location.reload()`；弹窗开着或编辑器有未保存内容时先按住。
+#       顺带把签名那步补上 `._*` AppleDouble 清理 —— 外置卷上这些陪跑文件会躺在
+#       `Contents/MacOS/` 里，codesign 直接拒签（`code object is not signed at all`），
+#       arm64 上双击就是「点了没反应」。
+BUILD_NUM="${BUILD_NUM:-79}"
 MIN_MACOS="12.0"
 
 echo "== Demonotes.app =="
@@ -315,6 +322,11 @@ plutil -lint "${APP}/Contents/Info.plist" >/dev/null && echo "      -> plist 校
 echo "[6/6] ad-hoc 签名"
 # 先清掉可能残留的扩展属性，否则 codesign 会报 resource fork 问题
 xattr -cr "${APP}" 2>/dev/null || true
+# 外置卷（本机是 /Volumes/AI仓库）会顺手在每个文件旁生成 `._xxx` 的 AppleDouble
+# 陪跑文件。它是**真文件**不是扩展属性，xattr 清不掉；躺在 MacOS/ 里就会让
+# codesign 报 `code object is not signed at all -- In subcomponent: .../MacOS/._Demonotes`，
+# 签不上名，arm64 上双击直接被内核杀掉（表现为「点了没反应」）。
+find "${APP}" -name '._*' -type f -delete >/dev/null 2>&1 || true
 codesign --force --sign - --timestamp=none "${APP}"
 # --verify 在 ad-hoc 签名下会输出一些无伤大雅的提示，所以只报告不中断
 if VERIFY_OUT="$(codesign --verify --deep --strict "${APP}" 2>&1)"; then
