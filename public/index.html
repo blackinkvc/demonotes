@@ -815,6 +815,9 @@
     <div class="insp-head">版本线
       <div class="spacer"></div>
       <span class="badge hidden" id="verLineCount"></span>
+      <!-- 把某一版落地成真实目录：历史版本平时只在库里（清单 + 少量文本），
+           要在 Finder 里翻、拿别的编辑器改、或交给另一个 AI，就得有一份实打实的文件夹。 -->
+      <button class="mini ghost" id="verWorktree" title="把当前选中的这一版落地成一个真实的本地目录（可在 Finder 里打开、用别的编辑器改）">⇩ 本地</button>
       <button class="mini ghost" id="verSnap" title="立即存一版（不受自动收版开关限制）">＋ 收一版</button>
     </div>
     <div class="insp-body" id="verLine"></div>

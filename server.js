@@ -3909,6 +3909,50 @@ async function handleApi(req, res, u) {
       });
     }
 
+    // ------------------------------------------------ 本地检出（worktree）
+    //
+    // POST   /api/projects/:id/worktree   {version, force?}  把某版落成真实目录
+    // GET    /api/projects/:id/worktree                       已落地了哪几版
+    // DELETE /api/projects/:id/worktree?version=v3            删掉本地副本
+    //
+    // 落在数据目录里（<home>/projects/<id>/worktrees/<v>），不落到项目工作目录旁边 ——
+    // 放旁边会被监听器当成「项目里多了几千个文件」，一晚上能收出几十个版本。
+    // 打开 Finder 由前端调 /api/open 完成（那边已经有路径白名单）。
+    if (action === 'worktree' && method === 'POST') {
+      if (!store.getProject(id)) return json(res, 404, { error: '项目不存在' });
+      const b = await body(req);
+      const v = String(b.version || '');
+      if (!/^v\d+$/.test(v)) return json(res, 400, { error: '版本号不合法：' + v });
+      let r;
+      try {
+        r = store.extractVersion(id, v, { force: !!b.force });
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
+      return json(res, 200, {
+        ok: true,
+        path: r.path,
+        version: r.version,
+        files: r.files,
+        bytes: r.bytes,
+        reused: !!r.reused,
+        skipped: (r.skipped || []).length,
+        // 只回前 20 条：清单可能上万行，全塞给前端等于把 manifest 又传一遍
+        skippedList: (r.skipped || []).slice(0, 20),
+      });
+    }
+    if (action === 'worktree' && method === 'GET') {
+      if (!store.getProject(id)) return json(res, 404, { error: '项目不存在' });
+      return json(res, 200, { items: store.listWorktrees(id) });
+    }
+    if (action === 'worktree' && method === 'DELETE') {
+      if (!store.getProject(id)) return json(res, 404, { error: '项目不存在' });
+      const v = String(u.searchParams.get('version') || '');
+      if (!/^v\d+$/.test(v)) return json(res, 400, { error: '版本号不合法：' + v });
+      const gone = store.removeWorktree(id, v);
+      return json(res, 200, { ok: true, removed: gone, version: v });
+    }
+
     // ------------------------------------------------ 新建文件（HTML / Markdown / SQLite）
     //
     // POST /api/projects/:id/newfile   { kind: 'html'|'md'|'sqlite', name?, dir? }
@@ -3940,8 +3984,24 @@ async function handleApi(req, res, u) {
       if (!/\.[A-Za-z0-9]{1,8}$/.test(name)) name += k.ext;
 
       const dirRel = String(b.dir || '').replace(/^\/+|\/+$/g, '');
+      // 名字里带的子路径（前端从 "lib/app.html" 拆出来的 "lib"）。
+      // 和 dir 分成两个字段是有意的：
+      //   dir 是界面给的落点 —— 光标可能还停在一个刚被删掉的目录上，它必须**已经存在**，
+      //       否则 mkdirSync(recursive) 会凭空在磁盘上重建一棵树，人只想建个文件；
+      //   sub 是用户当场写进文件名的路径 —— 那是明确意图，允许连同目录一起建出来。
+      const subRel = String(b.sub || '').replace(/^\/+|\/+$/g, '');
+      if (subRel.split('/').some((x) => x === '..')) return json(res, 400, { error: '路径里不能带 ..' });
+
       const rootDir = path.resolve(p.path);
-      const abs = path.resolve(rootDir, dirRel, name);
+      if (dirRel) {
+        const dAbs = path.resolve(rootDir, dirRel);
+        if (!within(dAbs, rootDir)) return json(res, 403, { error: '路径越界了' });
+        let dst = null;
+        try { dst = fs.statSync(dAbs); } catch (_) { dst = null; }
+        if (!dst) return json(res, 400, { error: '目标文件夹已经不在磁盘上了：' + dirRel + '（点侧栏的 ⟳ 刷新后再试）' });
+        if (!dst.isDirectory()) return json(res, 400, { error: '目标位置不是文件夹：' + dirRel });
+      }
+      const abs = path.resolve(rootDir, dirRel, subRel, name);
       if (!within(abs, rootDir)) return json(res, 403, { error: '路径越界了' });
       if (fs.existsSync(abs)) return json(res, 409, { error: '已经存在同名文件：' + path.basename(abs) });
 
@@ -4183,6 +4243,9 @@ async function handleApi(req, res, u) {
     // 侧栏树：展开一格是「一层」还是「一路到底」；要不要记住上次展开的样子
     if (b.treeExpand !== undefined) patch.treeExpand = b.treeExpand === 'all' ? 'all' : 'one';
     if (b.rememberTree !== undefined) patch.rememberTree = !!b.rememberTree;
+    // 新建文件落在哪：「current」跟着左侧选中的文件夹（默认），「root」永远项目根。
+    // 只认这两个值——配置里被手改成别的，前端会落回 current，两边口径必须一致。
+    if (b.newFileDir !== undefined) patch.newFileDir = b.newFileDir === 'root' ? 'root' : 'current';
     // 「只从侧栏隐藏」的路径清单。空数组 = 全部恢复显示。
     if (Array.isArray(b.hiddenPaths)) {
       patch.hiddenPaths = b.hiddenPaths

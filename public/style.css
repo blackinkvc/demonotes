@@ -150,6 +150,9 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .tree-node.dir>.trow .ticon{color:var(--fg3);font-size:10px}
 .tree-node.dir>.trow .tname{color:var(--fg2);font-weight:400}
 .tree-node.dir.on>.trow{background:var(--bg3)}
+/* 「光标」行 = 侧栏那三个新建按钮的落点。只加一条左侧竖线：
+   选中是整行换底（.on），落点只是「站在这儿」，两者不该长得一样。 */
+.tree-node.cur>.trow{border-left-color:var(--acc)}
 /* 版本行的 --indent 来自父级 .tchildren（父 indent + 1），
    所以这里的基础值要比项目行再深一档 */
 .tree-node.ver>.trow{padding-left:calc(9px + var(--indent,0) * 13px)}

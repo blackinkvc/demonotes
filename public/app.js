@@ -64,6 +64,13 @@
   let pmOpen = true;       // 看板提示词面板是否展开
   let dirBoardState = null; // 文件夹看板：{entry, board} —— 非空时中间这一屏显示清单而不是预览
   let boardBack = null;     // 从看板点进预览之后暂存的看板状态，供「← 看板」退回；换项目/换节点即清空
+  // 「光标」停在哪个目录（绝对路径）。给侧栏那三个「新建」按钮算落点用。
+  //
+  // 为什么不直接读 dirBoardState：点进一个**空文件夹**时 openDirBoard 会走
+  // clearSelection（那里没有清单可看），dirBoardState 立刻被清空——于是
+  // 「站在空文件夹里按新建」和「什么都没选就按新建」变成同一件事，文件还是落到项目根。
+  // 光标是另一层状态：点过哪一行就记哪儿，清空预览不会把它一起抹掉。
+  let cursorDir = null;
 
   // 工作区的真实目录树。用户的要求是「每个文件夹都应该显示出来」，
   // 所以工作区下面不再只列已导入的项目，而是按需把真实目录拉下来。
@@ -157,6 +164,25 @@
   /** 去掉最后一段，得到父目录。 */
   function parentDir(p) {
     return String(p == null ? '' : p).replace(/[\\/][^\\/]*$/, '');
+  }
+
+  /**
+   * 项目根的规范写法：去掉末尾分隔符。
+   * 不归一化的话 isUnder('/a/b/x', '/a/b/') 会在 charAt(5) 上判成 false——
+   * 前缀比的是 'x'，不是分隔符。而 Projects 里的 path 有没有尾斜杠全看当初怎么导入的。
+   */
+  function normRoot(p) {
+    const s = String(p == null ? '' : p);
+    // 别把 '/'(根目录) 削成空串，那会让 isUnder 全盘失效
+    return s.length > 1 ? s.replace(/[\\/]+$/, '') : s;
+  }
+
+  /** abs 相对项目根的路径（统一成 /）；不在这个项目里返回 null。 */
+  function relInProject(proj, abs) {
+    if (!proj || !proj.path || !abs) return null;
+    const root = normRoot(proj.path);
+    if (!isUnder(abs, root)) return null;
+    return String(abs).slice(root.length).replace(/^[\\/]+/, '').split(/[\\/]/).join('/');
   }
 
   // ---------------------------------------------------------- 页内弹窗
@@ -846,6 +872,8 @@
     rememberProject(id);
     liveNode = null;
     dirBoardState = null;
+    // 进了项目预览态 = 站在这个项目的根目录里，新建就落这儿
+    cursorDir = normRoot(p.path);
     if (!(opt && opt.keepBoardBack)) boardBack = null;
     emptyMsg = null;
     if (!openTabs.includes(id)) openTabs.push(id);
@@ -882,6 +910,9 @@
     liveNode = node;
     current = null;
     dirBoardState = null;
+    // 光标落到这个文件所在的目录：看完一份文件、顺手在同一层再建一个，
+    // 是最常见的连续动作。不跟着走的话，新建会落回上一次点过的目录。
+    if (node && node.kind === 'file' && node.path) cursorDir = normRoot(parentDir(node.path));
     if (!(opt && opt.keepBoardBack)) boardBack = null;
     versions = [];
     curVersion = null;
@@ -1184,10 +1215,16 @@
     // 已登记项目的「本层」= 版本预览（带版本线 / 批注 / 发布），
     // 其余条目是目录里的真文件，走实时预览。
     if (it.kind === 'self' && entry.projectId) {
+      cursorDir = entry.path;   // 「本层」就是这一层，新建落这儿
       selectProject(entry.projectId, { keepBoardBack: true });
       return;
     }
-    selectLive(nodeOfBoardItem(entry, board, it), { keepBoardBack: true });
+    const node = nodeOfBoardItem(entry, board, it);
+    // 光标跟着人走：点进子目录就落到子目录，点开文件就停在它所在的那层。
+    // 没有这一步的话，从看板点开文件后 dirBoardState 被清空，下一次新建
+    // 就悄悄退回项目根了。
+    cursorDir = node.kind === 'dir' ? node.path : entry.path;
+    selectLive(node, { keepBoardBack: true });
   }
 
   /**
@@ -1325,6 +1362,9 @@
 
   function projNodeHtml(p, label, indent) {
     const isCur = current && current.id === p.id;
+    // 「光标」：最后点过的那一行。侧栏新建按钮的落点就是它，所以要让人看得见。
+    // 和 isCur 不是一回事——isCur 是「正在看这个项目的版本」，光标只是「站在这个目录里」。
+    const cursorHere = !!cursorDir && normRoot(cursorDir) === normRoot(p.path);
     // 展开状态走 fsOpen（按真实路径），跟普通目录节点同一套。
     //
     // 这里以前挂的是版本线（v1 / v2 / …），结果是「项目里好像真的有 v1 到 v7
@@ -1333,7 +1373,7 @@
     const open = fsOpen.has(p.path);
     const alarm = p.pendingNotes;
     return `
-      <div class="tree-node proj ${isCur ? 'on' : ''}" data-id="${p.id}" style="--indent:${indent}">
+      <div class="tree-node proj ${isCur ? 'on' : ''}${cursorHere ? ' cur' : ''}" data-id="${p.id}" style="--indent:${indent}">
         <div class="trow">
           <span class="caret" data-caret="pfs:${escapeHtml(p.path)}">${open ? '▾' : '▸'}</span>
           <span class="ticon">▣</span>
@@ -1640,6 +1680,9 @@
     const otherN = Math.max((d.filesTotal || 0) - n, 0);
     const empty = !n && !subdirs && !otherN;
     const sel = (liveNode && liveNode.kind === 'dir' && liveNode.path === d.path) ? ' on' : '';
+    // 光标行（侧栏新建的落点）。空文件夹也要能看出来——那种目录点进去只有一句
+    // 「本层没有可直接打开的内容」，除了这条竖线没有任何东西告诉人落点变了。
+    const cur = cursorDir && normRoot(cursorDir) === normRoot(d.path) ? ' cur' : '';
 
     fsIndex.set(d.path, {
       kind: 'dir', name: d.name, rel: d.rel, token, group, counts, subdirs, path: d.path,
@@ -1667,7 +1710,7 @@
     const icon = n ? '▣' : (subdirs || otherN) ? '▤' : '·';
 
     return `
-      <div class="tree-node dir${n ? ' viewable' : ''}${empty ? ' empty' : ''}${sel}" style="--indent:${indent}">
+      <div class="tree-node dir${n ? ' viewable' : ''}${empty ? ' empty' : ''}${sel}${cur}" style="--indent:${indent}">
         <div class="trow" data-fsdir="${escapeHtml(d.path)}" title="${escapeHtml(d.path)}">
           ${caret}
           <span class="ticon">${icon}</span>
@@ -1808,6 +1851,7 @@
         // 看板里点「本层」才进版本预览（右栏版本线 / 批注都在那儿）。
         // 折叠 / 展开一律走行首的箭头，不再让「点行」身兼两职——
         // 身兼两职的代价是：已经选中的项目再也点不出看板。
+        cursorDir = p.path;   // 侧栏新建的落点：光标停在项目根
         openDirBoard({
           kind: 'dir', name: p.name, path: p.path, rel: '', token: '',
           group: p.group || null, counts: null, subdirs: 0, projectId: id,
@@ -1853,6 +1897,9 @@
           // 箭头只管展开 / 收起：收起时连带把整棵子树收掉，
           // 否则收掉外层、里层还各自记着「开着」，再展开时会一次性弹出一大片。
           const p = el.dataset.fscaret;
+          // 只点箭头展开也算「指了指这个文件夹」：新建落点跟着光标走。
+          // 先重画一次把高亮挪过来——不重画的话界面上看不出落点已经变了。
+          if (cursorDir !== p) { cursorDir = p; renderTree(); }
           if (fsOpen.has(p)) closeDir(p); else openDir(p);
         }
       };
@@ -1886,6 +1933,9 @@
       row.onclick = (e) => {
         if (e.target.dataset.fsdel) return;   // 点的是删除按钮，别顺手把预览也换了
         if (!entry) return;
+        // 光标挪到这个文件夹：此后按「新建」就落在这儿（设置里选了「项目根目录」除外）。
+        // 空文件夹也记 —— 那恰恰是最需要新建的地方，而它进不了看板。
+        cursorDir = entry.path;
         // 单击 = 展开 / 收起，**所有文件夹一律如此**。
         // 以前是「本层有 html / md / 图片的行只出预览、不展开」，于是同一列里
         // 有的点得开、有的点不开，想展开只能精确去点那个 6px 的小三角——
@@ -3523,6 +3573,37 @@
   // 右栏版本线那颗「＋ 收一版」：版本都挪到右边了，收版的入口也该在旁边
   const verSnapBtn = $('#verSnap');
   if (verSnapBtn) verSnapBtn.onclick = () => manualSnapshot();
+
+  // 右栏版本线那颗「⇩ 本地」：把当前这一版落地成一个**真实的目录**。
+  //
+  // 为什么不是「导出 zip」：zip 解压完还是躺在下载文件夹里，而这里要的是
+  // git worktree 那种感觉 —— 某一版就在磁盘上有一份，Finder 里能翻、
+  // 编辑器能改、另一个 AI 能直接把它当输入目录。
+  //
+  // 落地目标由服务端决定（数据目录里的 projects/<id>/worktrees/<v>）：
+  // 不能放在项目工作目录旁边，否则监听器会把它当成「项目新增了几千个文件」，
+  // 一晚上能收出几十个垃圾版本。
+  const verWtBtn = $('#verWorktree');
+  if (verWtBtn) verWtBtn.onclick = async () => {
+    if (!current) return toast('先在左侧选中一个项目');
+    if (!curVersion) return toast('这个项目还没有版本，先收一版');
+    verWtBtn.disabled = true;
+    try {
+      const r = await postJson(`/api/projects/${current.id}/worktree`, { version: curVersion });
+      if (r.error) return toast(r.error);
+      // 说清楚「这一次是真的拷了一份，还是打开已有的那份」：
+      // 前者要等几秒，后者是瞬时的，用户得知道自己在等什么。
+      const tail = r.skipped ? `，另有 ${r.skipped} 个文件这一版没存内容未写出` : '';
+      toast(r.reused
+        ? `已有 ${r.version} 的本地副本，已打开（${r.files} 个文件${tail}）`
+        : `已生成 ${r.version} 的本地目录：${r.files} 个文件${tail}`);
+      openSys(r.path, false);
+    } catch (e) {
+      toast('生成本地目录失败：' + (e.message || ''));
+    } finally {
+      verWtBtn.disabled = false;
+    }
+  };
   // 侧栏头部「⟳」：丢掉缓存强制重读磁盘。轮询是兜底，这颗是用户等不及时的手动挡。
   const treeRefreshBtn = $('#treeRefresh');
   if (treeRefreshBtn) treeRefreshBtn.onclick = () => { refreshTreeAll(); toast('已重新读取磁盘'); };
@@ -3539,20 +3620,50 @@
   };
 
   /**
-   * 新建该落到哪个项目上。
+   * 新建该落到「哪个项目 + 哪一层子目录」。
    *
-   * 不能只看 `current`：点左侧树里的项目行会进「文件夹看板」，而 openDirBoard 会把
-   * `current` 置空（那本来就不是项目预览态）。于是人在文件夹里站着、按新建却说
-   * 「请先选择一个项目」—— 明明眼前就是个项目目录。看板状态里记着 projectId，用它兜底。
+   * 三个来源，从准到不准：
+   *   1. `cursorDir` —— 左侧树里最后点过的那个文件夹（点行、点展开箭头都算）。
+   *      它是唯一能表达「空文件夹」的：空目录进不了看板，dirBoardState 会被清掉，
+   *      只有光标还记着它。站在空文件夹里按新建却建到项目根，是最容易被骂的那种。
+   *   2. 看板 / 预览里的目录 —— 从看板点进一个文件之后，看板被挪到 boardBack，
+   *      人在哪个目录里仍然看得出来。
+   *   3. `current` —— 什么都不选时退回当前项目，落项目根。
+   *
+   * 「项目」不从光标硬猜：光标可能停在一个**没有导入**的工作区子目录里，
+   * 这时往回找最近的已导入祖先；一个都没有才退到 current。
+   *
+   * @returns {{proj: object, dir: string}|null} dir 是相对项目根的路径，
+   *          根目录时为空串（接口那边也认空串）。
    */
-  function newFileTarget() {
-    if (current) return current;
-    const pid = dirBoardState && dirBoardState.entry && dirBoardState.entry.projectId;
-    if (pid) {
-      const p = projects.find((x) => x.id === pid);
-      if (p) return p;
+  function newFilePlace() {
+    const mode = (settings && settings.config && settings.config.newFileDir) || 'current';
+    const board = dirBoardState || boardBack;
+    const bentry = (board && board.entry) || null;
+
+    let here = cursorDir || (bentry && bentry.path) || '';
+    // 正在预览一个文件：落点退到它所在的目录（不然文件预览态下新建只剩「项目根」一个选择）
+    if (!here && liveNode && liveNode.kind === 'file' && liveNode.path) here = parentDir(liveNode.path);
+    here = here ? normRoot(here) : '';
+
+    let proj = null;
+    // 项目行点开的看板直接带着 projectId，最准，先用它
+    if (bentry && bentry.projectId) proj = projects.find((x) => x.id === bentry.projectId) || null;
+    // 否则找「包含 here、且最深」的已导入项目
+    if (!proj && here) {
+      let bestLen = -1;
+      for (const x of projects) {
+        const root = normRoot(x.path);
+        if (!root || !isUnder(here, root)) continue;
+        if (root.length > bestLen) { proj = x; bestLen = root.length; }
+      }
     }
-    return null;
+    if (!proj) proj = current || null;
+    if (!proj) return null;
+
+    let dir = '';
+    if (mode === 'current' && here) dir = relInProject(proj, here) || '';
+    return { proj, dir };
   }
 
   $$('[data-newfile]').forEach((btn) => {
@@ -3560,31 +3671,53 @@
       const kind = btn.dataset.newfile;
       const k = NEWFILE_KINDS[kind];
       if (!k) return;
-      const target = newFileTarget();
-      if (!target) return toast('请先选择一个项目');
+      const place = newFilePlace();
+      if (!place) return toast('请先选择一个项目');
+      const target = place.proj;
       if (!target.path) return toast('这个项目没有工作目录，不能在里面新建文件');
 
+      const where = place.dir ? `${target.name} / ${place.dir}` : target.name;
       const name = await askText(
-        `在「${target.name}」的工作目录根下新建一个 ${k.label} 文件`,
+        `在「${where}」下新建一个 ${k.label} 文件\n`
+        + '（想再往下开一层，就在名字前带上路径，例如 lib/app.html）',
         k.def,
         { title: '新建 ' + k.label, okLabel: '创建' },
       );
       if (name === null) return;
 
+      // 名字里带路径 = 在落点下面再开一层，不必先回左边点文件夹。
+      // 只拆到最后一个 `/` 为止，前面的一段段当子目录；`..` 一律拒绝
+      // （别让人按错键盘就把文件写到项目外）。
+      // 拆出来的这段和落点是两回事：落点必须已经存在（光标可能停在一个刚删掉的目录上），
+      // 而名字里写的子路径是当场的意思表示，允许服务端一并建出来。
+      const segs = String(name).replace(/\\/g, '/').split('/').filter((s) => s && s !== '.');
+      if (segs.some((s) => s === '..')) return toast('文件名里不能带 ..');
+      const base = segs.pop() || k.def;
+      const sub = segs.join('/');
+
       btn.disabled = true;
       const r = await api(`/api/projects/${target.id}/newfile`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, name }),
+        body: JSON.stringify({ kind, name: base, dir: place.dir, sub }),
       });
       btn.disabled = false;
       if (r.error) return toast(r.error);
 
+      // 先把新文件所在那层展开，再丢缓存重读树。
+      // 顺序反了会先看到一帧「读取中…」：refreshTreeAll 清掉 fsCache 时，那颗
+      // 目录已经记在 fsOpen 里，于是行是展开的、内容是空的。
+      if (r.abs) {
+        const absDir = parentDir(r.abs);
+        if (absDir && !fsOpen.has(absDir)) openDir(absDir);
+      }
       refreshTreeAll();
       toast('已新建 ' + r.path);
       if (kind === 'sqlite') return;
-      // 只有站在这个项目的预览态里才自动打开；在看板上不硬拽人离开
-      if (target !== current) return;
+      // 编辑器是挂在「项目某个版本」上的（openEditor 只认 current + curVersion）。
+      // 在文件夹看板里站着新建时 current 是空的，硬往下走会在 loadEditFile 里
+      // 撞 null（实测报 Cannot read properties of null）。所以就留在原地不跳。
+      if (!(current && current.id === target.id)) return;
 
       // 抽屉先开，再 openEditor()（它会把可编辑清单列出来），最后落到新文件上
       $('#editDrawer').classList.remove('hidden');
@@ -7791,6 +7924,7 @@
           uiDensity: 'comfy',
           treeExpand: 'one',
           rememberTree: true,
+          newFileDir: 'current',
         });
       },
       groups: [
@@ -7828,6 +7962,19 @@
         },
         {
           title: '侧栏', rows: [
+            {
+              id: 'newFileDir', type: 'select', name: '新建文件默认位置',
+              desc: '侧栏顶部三个「新建」按钮（HTML / Markdown / SQLite）建在哪里。'
+                + '「当前所在的文件夹」= 左侧最后点过的那个文件夹，点行和点展开箭头都算，空文件夹也算；'
+                + '「项目根目录」= 永远建在项目最外层，不看此刻站在哪儿。'
+                + '不论选哪个，创建时都能把路径写进文件名临时改到子文件夹，例如 js/app.html。',
+              options: [
+                { v: 'current', l: '当前所在的文件夹' },
+                { v: 'root', l: '项目根目录' },
+              ],
+              get: () => (settings.config.newFileDir === 'root' ? 'root' : 'current'),
+              set: (v) => saveConfig({ newFileDir: v }),
+            },
             {
               id: 'treeExpand', type: 'select', name: '展开文件夹时',
               desc: '「只展开这一层」为点击一次展开一级，层级较深时需逐层点击；「一路铺到底」为点击一次展开其下所有文件夹（文件夹较多的项目会连续发起多次读取请求）。',
