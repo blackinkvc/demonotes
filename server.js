@@ -412,6 +412,85 @@ function within(p, root) {
   return a === r || a.startsWith(r + path.sep);
 }
 
+// ---------------------------------------------------------------- 新建空文件的模板
+//
+// 「新建 HTML / Markdown / SQLite」三个按钮各给一份**能直接用**的初始内容，
+// 而不是建个 0 字节的空壳——空壳双击打开是个白屏，用户还得先想「这里面该写什么」。
+
+function htmlSkeleton(title) {
+  const t = String(title || 'Hello').replace(/[<>&]/g, '');
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${t}</title>
+<style>
+  body{margin:0;font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+       color:#1c1c1e;background:#fafafa;padding:48px 24px}
+  h1{font-size:28px;margin:0 0 12px}
+  p{color:#6b6b70;margin:0}
+</style>
+</head>
+<body>
+  <h1>${t}</h1>
+  <p>这个文件由 Demonotes 新建，改完保存即自动收一版。</p>
+</body>
+</html>
+`;
+}
+
+function markdownSkeleton(title) {
+  const t = String(title || '未命名');
+  return `# ${t}
+
+新建于 ${new Date().toISOString().slice(0, 10)}。
+
+## 待办
+
+- [ ] 第一件事
+`;
+}
+
+/**
+ * 一个「合法的空 SQLite 库」= 4096 字节的一页，头部按 SQLite 3 格式写满。
+ *
+ * 不写 0 字节：`file` 命令、各种 GUI 都会把它当成「损坏的数据库」而不是「空库」。
+ * 也不依赖 node:sqlite（22 上还是实验特性，打外壳时要额外带 flag），
+ * 所以这里手写一页 —— 格式固定，写死一次永不变化。
+ */
+function emptySqliteBytes() {
+  const PAGE = 4096;
+  const b = Buffer.alloc(PAGE);
+  b.write('SQLite format 3\u0000', 0, 'latin1');   // 0..15 魔数
+  b.writeUInt16BE(PAGE, 16);          // 页大小
+  b[18] = 1;                          // 写版本（legacy）
+  b[19] = 1;                          // 读版本
+  b[20] = 0;                          // 每页保留字节
+  b[21] = 64; b[22] = 32; b[23] = 32; // 载荷比例
+  b.writeUInt32BE(1, 24);             // 文件变更计数
+  b.writeUInt32BE(1, 28);             // 数据库页数
+  b.writeUInt32BE(0, 32);             // 首个空闲页
+  b.writeUInt32BE(0, 36);             // 空闲页总数
+  b.writeUInt32BE(0, 40);             // schema cookie
+  b.writeUInt32BE(4, 44);             // schema 格式号
+  b.writeUInt32BE(0, 48);             // 默认页缓存
+  b.writeUInt32BE(0, 52);             // 最大根页
+  b.writeUInt32BE(1, 56);             // 文本编码 1 = UTF-8
+  b.writeUInt32BE(0, 60);             // user_version
+  b.writeUInt32BE(0, 64);             // 增量 vacuum
+  b.writeUInt32BE(0, 68);             // application_id
+  b.writeUInt32BE(1, 92);             // version-valid-for
+  b.writeUInt32BE(3045000, 96);       // 写它的 sqlite 版本号
+  // 第 1 页的 b-tree 头：0x0D = 叶子表页，0 个单元，内容区从页尾开始
+  b[100] = 0x0d;
+  b.writeUInt16BE(0, 101);
+  b.writeUInt16BE(0, 103);
+  b.writeUInt16BE(PAGE, 105);
+  b[108] = 0;
+  return b;
+}
+
 // ---------------------------------------------------------------- 删除 / 隐藏
 //
 // 这是全软件唯一会**动用户真实文件**的地方，所以门槛设得死一点：
@@ -3827,6 +3906,56 @@ async function handleApi(req, res, u) {
         abs,
         bytes: Buffer.byteLength(text),
         backup,
+      });
+    }
+
+    // ------------------------------------------------ 新建文件（HTML / Markdown / SQLite）
+    //
+    // POST /api/projects/:id/newfile   { kind: 'html'|'md'|'sqlite', name?, dir? }
+    //
+    // 为什么单独开一个口子，而不是复用 PUT /file：
+    // 那个接口明确拒绝「工作目录里没有的文件」（它是给「改已有文件」用的，
+    // 顺手放开成「没有就建」会让「改了个已删除的文件」悄悄变成新建，语义全乱）。
+    // 新建是另一件事：必须显式点名类型、必须拒绝覆盖、必须落在项目根之内。
+    if (action === 'newfile' && method === 'POST') {
+      const p = store.getProject(id);
+      if (!p) return json(res, 404, { error: '项目不存在' });
+      if (!p.path) return json(res, 400, { error: '这个项目没有工作目录，不能在里面新建文件' });
+
+      const b = await body(req);
+      const kind = String(b.kind || '').toLowerCase();
+      const KINDS = {
+        html: { ext: '.html', def: 'index.html', make: htmlSkeleton },
+        md: { ext: '.md', def: 'note.md', make: markdownSkeleton },
+        sqlite: { ext: '.sqlite', def: 'data.sqlite', bin: true },
+      };
+      const k = KINDS[kind];
+      if (!k) return json(res, 400, { error: '不支持的类型: ' + kind });
+
+      let name = String(b.name || '').trim() || k.def;
+      if (name.includes('\0') || /[\/\\]/.test(name) || name === '.' || name === '..') {
+        return json(res, 400, { error: '文件名不合法' });
+      }
+      // 只打了主名就按类型补后缀；已经带了别的后缀则照用户写的来
+      if (!/\.[A-Za-z0-9]{1,8}$/.test(name)) name += k.ext;
+
+      const dirRel = String(b.dir || '').replace(/^\/+|\/+$/g, '');
+      const rootDir = path.resolve(p.path);
+      const abs = path.resolve(rootDir, dirRel, name);
+      if (!within(abs, rootDir)) return json(res, 403, { error: '路径越界了' });
+      if (fs.existsSync(abs)) return json(res, 409, { error: '已经存在同名文件：' + path.basename(abs) });
+
+      try {
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        if (k.bin) fs.writeFileSync(abs, emptySqliteBytes());
+        else fs.writeFileSync(abs, k.make(path.basename(name, path.extname(name))), 'utf8');
+      } catch (e) {
+        return json(res, 500, { error: '写入失败：' + e.message });
+      }
+
+      const rel = path.relative(rootDir, abs).split(path.sep).join('/');
+      return json(res, 200, {
+        ok: true, path: rel, abs, kind, size: fs.statSync(abs).size,
       });
     }
 

@@ -3526,6 +3526,72 @@
   // 侧栏头部「⟳」：丢掉缓存强制重读磁盘。轮询是兜底，这颗是用户等不及时的手动挡。
   const treeRefreshBtn = $('#treeRefresh');
   if (treeRefreshBtn) treeRefreshBtn.onclick = () => { refreshTreeAll(); toast('已重新读取磁盘'); };
+
+  // 侧栏头部三个「新建」：HTML / Markdown / SQLite。
+  //
+  // 建完**当场把新文件打开** —— 新建一个文件却要再点两下才能开始写，
+  // 那这个按钮就只是「在磁盘上留了个空壳」，没帮上任何忙。
+  // SQLite 是二进制，不进文本编辑器（进去只会是一屏乱码），建完只提示路径。
+  const NEWFILE_KINDS = {
+    html: { label: 'HTML', def: 'index.html' },
+    md: { label: 'Markdown', def: 'note.md' },
+    sqlite: { label: 'SQLite 数据库', def: 'data.sqlite' },
+  };
+
+  /**
+   * 新建该落到哪个项目上。
+   *
+   * 不能只看 `current`：点左侧树里的项目行会进「文件夹看板」，而 openDirBoard 会把
+   * `current` 置空（那本来就不是项目预览态）。于是人在文件夹里站着、按新建却说
+   * 「请先选择一个项目」—— 明明眼前就是个项目目录。看板状态里记着 projectId，用它兜底。
+   */
+  function newFileTarget() {
+    if (current) return current;
+    const pid = dirBoardState && dirBoardState.entry && dirBoardState.entry.projectId;
+    if (pid) {
+      const p = projects.find((x) => x.id === pid);
+      if (p) return p;
+    }
+    return null;
+  }
+
+  $$('[data-newfile]').forEach((btn) => {
+    btn.onclick = async () => {
+      const kind = btn.dataset.newfile;
+      const k = NEWFILE_KINDS[kind];
+      if (!k) return;
+      const target = newFileTarget();
+      if (!target) return toast('请先选择一个项目');
+      if (!target.path) return toast('这个项目没有工作目录，不能在里面新建文件');
+
+      const name = await askText(
+        `在「${target.name}」的工作目录根下新建一个 ${k.label} 文件`,
+        k.def,
+        { title: '新建 ' + k.label, okLabel: '创建' },
+      );
+      if (name === null) return;
+
+      btn.disabled = true;
+      const r = await api(`/api/projects/${target.id}/newfile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, name }),
+      });
+      btn.disabled = false;
+      if (r.error) return toast(r.error);
+
+      refreshTreeAll();
+      toast('已新建 ' + r.path);
+      if (kind === 'sqlite') return;
+      // 只有站在这个项目的预览态里才自动打开；在看板上不硬拽人离开
+      if (target !== current) return;
+
+      // 抽屉先开，再 openEditor()（它会把可编辑清单列出来），最后落到新文件上
+      $('#editDrawer').classList.remove('hidden');
+      await openEditor();
+      await loadEditFile(r.path);
+    };
+  });
   // 右栏「工作进程」的档位和 ↻：换天数只是重画缓存，↻ 才真的去重扫一遍会话日志
   const tlDaysSel = $('#tlDays');
   if (tlDaysSel) tlDaysSel.onchange = () => renderTimeline();

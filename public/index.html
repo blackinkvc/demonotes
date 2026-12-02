@@ -104,7 +104,22 @@
     <div class="side-head">
       <span>项目 / 文件</span>
       <span class="side-count" id="sideCount"></span>
-      <button class="side-refresh" id="treeRefresh" title="重新读取磁盘（左侧树按真实目录显示，此处强制刷新）">⟳</button>
+      <span class="side-tools">
+        <!-- 新建三种文件：三个独立按钮，形状和悬停色都不一样。
+             图标刻意不带「文件外壳」——19px 的格子里再塞一个折角，
+             里面的 </> 和 # 会缩成一个点（试过，糊成一团）。
+             直接给类型自己的记号：</> = 网页，# + 下箭头 = Markdown，柱体 = 数据库。 -->
+        <button class="side-new-btn" data-newfile="html" data-kbd-title="新建 HTML" title="新建 HTML 文件">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 7.4 3.6 12l5.6 4.6"/><path d="M14.8 7.4 20.4 12l-5.6 4.6"/><path d="M13.4 5.6 10.6 18.4"/></svg>
+        </button>
+        <button class="side-new-btn" data-newfile="md" data-kbd-title="新建 Markdown" title="新建 Markdown 文件">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="5" width="18.8" height="14" rx="2.6"/><path d="M7 15.6V8.4l2.7 3.3 2.7-3.3v7.2"/><path d="M17 8.8v5.4"/><path d="M15.2 12.3 17 14.1l1.8-1.8"/></svg>
+        </button>
+        <button class="side-new-btn" data-newfile="sqlite" data-kbd-title="新建 SQLite" title="新建 SQLite 数据库">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.4" rx="6.6" ry="2.7"/><path d="M5.4 6.4v5.4c0 1.49 2.95 2.7 6.6 2.7s6.6-1.21 6.6-2.7V6.4"/><path d="M5.4 11.8v5.8c0 1.49 2.95 2.7 6.6 2.7s6.6-1.21 6.6-2.7v-5.8"/></svg>
+        </button>
+        <button class="side-refresh" id="treeRefresh" title="重新读取磁盘（左侧树按真实目录显示，此处强制刷新）">⟳</button>
+      </span>
     </div>
     <div class="tree" id="tree"></div>
 

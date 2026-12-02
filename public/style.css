@@ -92,9 +92,22 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .side-head{
   padding:9px 12px;font-size:11px;font-weight:700;color:var(--fg2);letter-spacing:.08em;
   text-transform:uppercase;border-bottom:1px solid var(--line);flex:none;
-  display:flex;align-items:center;justify-content:space-between;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
 }
 .side-count{color:var(--fg3);font-weight:400;letter-spacing:0}
+/* 右侧那一撮：三个「新建」+ 刷新。一起靠右，别让 side-count 被挤到中间 */
+.side-tools{display:flex;align-items:center;gap:3px;flex:none}
+/* 新建文件：三种类型三个按钮，靠形状区分、悬停时靠颜色再区分一次 */
+.side-new-btn{
+  border:none;background:none;color:var(--fg3);cursor:pointer;
+  padding:2px;border-radius:5px;line-height:0;display:flex;align-items:center;
+}
+.side-new-btn svg{width:16px;height:16px}
+.side-new-btn:hover{background:var(--bg3);color:var(--fg1)}
+.side-new-btn[data-newfile="html"]:hover{color:#d9822b}
+.side-new-btn[data-newfile="md"]:hover{color:#3b82c4}
+.side-new-btn[data-newfile="sqlite"]:hover{color:#2f9e6a}
+.side-new-btn:disabled{opacity:.4;cursor:default}
 /* 侧栏头部「⟳」：强制重读磁盘。跟 side-count 挤一行，做小做淡 */
 .side-refresh{
   border:none;background:none;color:var(--fg3);cursor:pointer;
