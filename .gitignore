@@ -30,3 +30,6 @@ android/keystore/*.keystore
 macos/build/Demonotes
 macos/build/AppIcon.icns
 macos/build/AppIcon.iconset/
+
+# 含真实项目名的截图，不入库
+docs/shot-board.png
