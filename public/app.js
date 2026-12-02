@@ -968,6 +968,22 @@
   }
 
   /**
+   * 「这个文件夹本层没有能直接打开的东西」那段说明文字。
+   *
+   * 必须放在模块作用域：openDirBoard（点空文件夹 / 空看板）和树的点击处理都要用。
+   * 原来它写在渲染树那个函数里，openDirBoard 里却在用 —— 一点空文件夹就
+   * `containerMsgOf is not defined`，整段说明连同「打开中台看板」按钮一起不见。
+   */
+  function containerMsgOf(name, what, n) {
+    const tail = n
+      ? `<br><span>展开它可以看到里面的 ${n} 个文件夹；其中的 html / markdown / 图片将被标记。</span>`
+      : '<br><span>该目录为空：没有文件，也没有子文件夹。</span>';
+    return `「${escapeHtml(name)}」是一个${what}，本层没有可直接打开的内容。`
+      + tail
+      + '<div class="empty-act"><button class="mini" id="emptyToBoard">打开中台看板</button></div>';
+  }
+
+  /**
    * @param {object} entry 树里点到的那个目录节点
    * @param {object} [opt] opt.keep = 上一次的看板状态：只用来把「过滤词 / 类型 / 排序」
    *                       接到新一次扫描上（点「刷新」时用），不然每刷一次筛选就被清空。
@@ -1904,15 +1920,6 @@
         }
       };
     });
-
-    const containerMsgOf = (name, what, n) => {
-      const tail = n
-        ? `<br><span>展开它可以看到里面的 ${n} 个文件夹；其中的 html / markdown / 图片将被标记。</span>`
-        : '<br><span>该目录为空：没有文件，也没有子文件夹。</span>';
-      return `「${escapeHtml(name)}」是一个${what}，本层没有可直接打开的内容。`
-        + tail
-        + '<div class="empty-act"><button class="mini" id="emptyToBoard">打开中台看板</button></div>';
-    };
 
     // 工作区行：容器
     $$('#tree [data-group]').forEach((row) => {
@@ -3089,6 +3096,12 @@
   let editPath = null;       // 当前打开的相对路径
   let editOrig = '';         // 打开时的内容，用来判「改没改」
   let editWritable = false;
+  // 抽屉这份文件属于**哪个项目 / 哪个版本**。
+  // 不能直接用 current：从文件夹看板里新建完文件当场打开编辑器时，current 是空的
+  // （看板不是项目预览态），而文件确实属于那个项目。原来硬用 current 会撞 null，
+  // 于是「建完不跳编辑器」—— 用户只看到一个空壳文件，不知道内容往哪写。
+  let editPid = null;
+  let editVer = '';          // 空串 = 不按版本读，直接读工作目录里的那份
 
   const editDirtyNow = () => !$('#editDrawer').classList.contains('hidden')
     && editPath !== null && $('#editText').value !== editOrig;
@@ -3111,16 +3124,16 @@
 
   /** 文件清单：工作目录现有的 + 当前版本里有的（合并，见服务端 editables 的注释） */
   async function loadEditFiles() {
-    const q = curVersion ? `?v=${encodeURIComponent(curVersion)}` : '';
-    const d = await api(`/api/projects/${current.id}/editables${q}`);
+    const q = editVer ? `?v=${encodeURIComponent(editVer)}` : '';
+    const d = await api(`/api/projects/${editPid}/editables${q}`);
     return d.files || [];
   }
 
   async function loadEditFile(rel) {
     $$('#editFiles .dchip').forEach((el) => el.classList.toggle('on', el.dataset.path === rel));
     $('#editFoot').textContent = '读取中…';
-    const q = `?path=${encodeURIComponent(rel)}${curVersion ? '&v=' + encodeURIComponent(curVersion) : ''}`;
-    const d = await api(`/api/projects/${current.id}/file${q}`);
+    const q = `?path=${encodeURIComponent(rel)}${editVer ? '&v=' + encodeURIComponent(editVer) : ''}`;
+    const d = await api(`/api/projects/${editPid}/file${q}`);
     if (d.error) {
       $('#editText').value = '';
       $('#editText').readOnly = true;
@@ -3149,10 +3162,28 @@
     ].filter(Boolean).join('<span class="dim"> · </span>');
   }
 
-  async function openEditor() {
-    if (!current) return toast('请先选择项目');
-    if (!curVersion) return toast('该项目尚无版本，请先收一版');
+  /**
+   * 打开编辑器抽屉。
+   * @param {object} [opt]
+   * @param {string} [opt.pid]        打开哪个项目，默认当前预览的那个
+   * @param {string} [opt.ver]        按哪个版本读（空 = 直接读工作目录）
+   * @param {string} [opt.open]       直接落到哪个文件上，不传就按版本入口文件挑
+   * @param {boolean} [opt.allowNoVersion] 没有版本也允许（新建完当场写就属于这种）
+   */
+  async function openEditor(opt) {
+    const o = opt || {};
+    const pid = o.pid || (current && current.id) || null;
+    if (!pid) return toast('请先选择项目');
+
+    const sameProject = !!(current && current.id === pid);
+    const ver = o.ver !== undefined ? o.ver : (sameProject ? curVersion : '');
+    // 老规矩：当前项目的版本线是空的，说明还没收过版，先收一版再说。
+    // 但「另一个项目里刚新建的文件」没有这个约束 —— 它读到的是工作目录里的真文件。
+    if (sameProject && !ver && !o.allowNoVersion) return toast('该项目尚无版本，请先收一版');
+
     if (weOn) stopTextEdit(false);            // 改源码和改文字是两条路，开一条就关另一条
+    editPid = pid;
+    editVer = ver || '';
     const list = await loadEditFiles();
     if (!list.length) return toast('这个项目里没有可编辑的文本文件');
 
@@ -3175,8 +3206,11 @@
       };
     });
 
+    // 指定了文件就直接落上去（新建完那条路），否则按版本入口文件挑
+    if (o.open) return loadEditFile(o.open);
+
     // 默认打开入口文件，没有就第一个能写的，再没有就第一个
-    const entry = (versionOf(curVersion) || {}).entry;
+    const entry = (versionOf(editVer) || {}).entry;
     const first = (entry && list.some((f) => f.relPath === entry && f.inRoot))
       ? entry
       : (list.find((f) => f.inRoot) || list[0]).relPath;
@@ -3196,6 +3230,7 @@
     }
     $('#editDrawer').classList.add('hidden');
     editPath = null; editOrig = ''; editWritable = false;
+    editPid = null; editVer = '';
     return true;
   }
 
@@ -3207,7 +3242,7 @@
 
     $('#editSave').disabled = true;
     $('#editFoot').textContent = '保存中…';
-    const d = await api(`/api/projects/${current.id}/file`, {
+    const d = await api(`/api/projects/${editPid}/file`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: editPath, text }),
@@ -3224,20 +3259,30 @@
     // 立刻收一版：不这么做的话，屏幕上还是老版本，用户得等 watcher 的防抖
     // （默认 3 秒）才看到变化，中间那几秒足够让人以为「保存没生效」。
     let ver = null;
-    const sn = await api(`/api/projects/${current.id}/snapshot`, {
+    const sn = await api(`/api/projects/${editPid}/snapshot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ note: '手改 · ' + editPath, source: 'edit' }),
     });
     if (sn && sn.ok && sn.version) ver = sn.version.version || sn.version;
 
-    await loadVersions();
-    if (ver) {
-      showVersion(ver);
-      $('#newVerBar').classList.add('hidden');
+    // 版本线是「当前预览的那个项目」的界面。在别处（文件夹看板 / 另一个项目）
+    // 打开抽屉写文件时，这一版只属于 editPid —— 不能拿它去改 current 的屏幕，
+    // 否则人正看着 A 的版本线，忽然被换成 B 的。
+    const onCurrent = !!(current && current.id === editPid);
+    if (onCurrent) {
+      await loadVersions();
+      if (ver) {
+        showVersion(ver);
+        $('#newVerBar').classList.add('hidden');
+        toast(`已保存并收版 ${ver}`);
+      } else {
+        toast('已保存（内容与上一版相同，没有产生新版本）');
+      }
+    } else if (ver) {
       toast(`已保存并收版 ${ver}`);
     } else {
-      toast('已保存（内容与上一版相同，没有产生新版本）');
+      toast('已保存');
     }
     $('#editFoot').innerHTML = [
       `<span class="c-add">已保存</span>`,
@@ -3676,53 +3721,77 @@
       const target = place.proj;
       if (!target.path) return toast('这个项目没有工作目录，不能在里面新建文件');
 
-      const where = place.dir ? `${target.name} / ${place.dir}` : target.name;
-      const name = await askText(
-        `在「${where}」下新建一个 ${k.label} 文件\n`
-        + '（想再往下开一层，就在名字前带上路径，例如 lib/app.html）',
-        k.def,
-        { title: '新建 ' + k.label, okLabel: '创建' },
-      );
-      if (name === null) return;
-
+      // 弹窗把「建在哪」**摆出来**，而不是只写在说明里。
+      // 落点是跟着左侧光标走的（点行、点箭头、点看板条目都算），这事不写出来
+      // 就等于让人猜：明明心里想着 `site/`，一问「新建」只看到项目名，就会觉得
+      // 「位置没了」。真正想换地方的时候，当场改这一栏也比先回左边点文件夹快。
+      const got = await uiForm({
+        title: '新建 ' + k.label,
+        message: `建在项目「${target.name}」里。位置一栏可以改：留空 = 项目根；`
+          + '要往深处放就写相对路径（如 site/css），那一层必须已经存在。',
+        fields: [
+          { key: 'name', label: '文件名', value: k.def, placeholder: k.def },
+          { key: 'dir', label: '位置（相对项目根）', value: place.dir || '', placeholder: '留空 = 项目根' },
+        ],
+        okLabel: '创建',
+        cancelLabel: '取消',
+      });
+      if (got === null) return;
+      const name = String(got.name || '').trim();
+      if (!name) return toast('文件名不能为空');
       // 名字里带路径 = 在落点下面再开一层，不必先回左边点文件夹。
       // 只拆到最后一个 `/` 为止，前面的一段段当子目录；`..` 一律拒绝
       // （别让人按错键盘就把文件写到项目外）。
       // 拆出来的这段和落点是两回事：落点必须已经存在（光标可能停在一个刚删掉的目录上），
       // 而名字里写的子路径是当场的意思表示，允许服务端一并建出来。
-      const segs = String(name).replace(/\\/g, '/').split('/').filter((s) => s && s !== '.');
+      const segs = name.replace(/\\/g, '/').split('/').filter((s) => s && s !== '.');
       if (segs.some((s) => s === '..')) return toast('文件名里不能带 ..');
       const base = segs.pop() || k.def;
       const sub = segs.join('/');
+      // 弹窗里填的位置（可能是空串 = 项目根，也可能是一串子目录）
+      const dirIn = String(got.dir || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (dirIn.split('/').some((s) => s === '..')) return toast('位置里不能带 ..');
 
       btn.disabled = true;
       const r = await api(`/api/projects/${target.id}/newfile`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, name: base, dir: place.dir, sub }),
+        body: JSON.stringify({ kind, name: base, dir: dirIn, sub }),
       });
       btn.disabled = false;
-      if (r.error) return toast(r.error);
+      if (r.error) {
+        // 重名是最常见的一次「没建成」：项目里本来就有 index.html。
+        // 光弹一句「已经存在同名文件」等于把人丢在原地 —— 他想要的多半就是那份文件，
+        // 顺势打开它才是他这一刻的目的。
+        if (/已经存在同名文件/.test(r.error)) {
+          const rel = [dirIn, sub, base].filter(Boolean).join('/');
+          const yes = await askConfirm(`${rel} 已经存在了，要打开它继续改吗？`, {
+            title: '文件已存在', okLabel: '打开它', cancelLabel: '算了',
+          });
+          if (yes) await openEditor({ pid: target.id, ver: '', open: rel, allowNoVersion: true });
+          return;
+        }
+        return toast(r.error);
+      }
 
       // 先把新文件所在那层展开，再丢缓存重读树。
       // 顺序反了会先看到一帧「读取中…」：refreshTreeAll 清掉 fsCache 时，那颗
       // 目录已经记在 fsOpen 里，于是行是展开的、内容是空的。
       if (r.abs) {
         const absDir = parentDir(r.abs);
-        if (absDir && !fsOpen.has(absDir)) openDir(absDir);
+        if (absDir) {
+          cursorDir = normRoot(absDir);          // 落点跟着走：左侧那一行会画竖线
+          if (!fsOpen.has(absDir)) openDir(absDir);
+        }
       }
       refreshTreeAll();
       toast('已新建 ' + r.path);
       if (kind === 'sqlite') return;
-      // 编辑器是挂在「项目某个版本」上的（openEditor 只认 current + curVersion）。
-      // 在文件夹看板里站着新建时 current 是空的，硬往下走会在 loadEditFile 里
-      // 撞 null（实测报 Cannot read properties of null）。所以就留在原地不跳。
-      if (!(current && current.id === target.id)) return;
 
-      // 抽屉先开，再 openEditor()（它会把可编辑清单列出来），最后落到新文件上
-      $('#editDrawer').classList.remove('hidden');
-      await openEditor();
-      await loadEditFile(r.path);
+      // 建完**当场把这份文件打开**。原来只在「正在预览这个项目」时才跳编辑器，
+      // 站在文件夹看板里新建就只弹一句「已新建」——文件是空了，内容往哪写没人说，
+      // 等于让人自己去翻。现在抽屉认「项目」而不是「当前预览」，在哪儿新建都能写。
+      await openEditor({ pid: target.id, ver: '', open: r.path, allowNoVersion: true });
     };
   });
   // 右栏「工作进程」的档位和 ↻：换天数只是重画缓存，↻ 才真的去重扫一遍会话日志
