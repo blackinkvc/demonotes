@@ -297,6 +297,19 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
    文案比视角切换长（所见即所得五个字），紧挨着右边一排按钮，给它单独一点间距。 */
 .mode-switch{flex:none;margin-right:2px}
 .mode-switch button{padding:4px 8px}
+/* 「查看 / 所见即所得 / 源码」的选中态：**描边 + 同色字**，不填实心。
+   它左边紧挨着「桌面 / 平板 / 手机」，那组是实心 --acc。两组要是都填实心，
+   一排里两块同色块并排，根本看不出这是两个各自独立的开关。
+   描边一样能说明「现在用的是这个」，但不会跟左边抢。
+   （按钮上其实没有 ghost 类，之前按 .ghost.on 写的规则一条都没命中，
+   选中态一直是继承 .viewport-switch button.on 的实心，这里按真实选择器改。） */
+.mode-switch button.on{
+  background:rgba(94,224,138,.14);
+  background:color-mix(in srgb, var(--acc) 15%, transparent);
+  color:var(--acc);
+  font-weight:600;
+  box-shadow:inset 0 0 0 1.5px var(--acc);
+}
 
 /* 窗口窄的时候先让「桌面/平板/手机」退场。
    它管的是「画成多宽」，偶尔才用；而「查看/所见即所得/源码」是每次改东西都要碰的。

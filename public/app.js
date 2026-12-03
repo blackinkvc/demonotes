@@ -3127,10 +3127,18 @@
       $('#weCount').textContent = `改了 ${d.n || 0} 处`;
     }
     if (d.type === 'edit-hint') {
-      $('#weHint').textContent = d.msg || '点击目标文字';
+      $('#weHint').textContent = d.msg || '点要改的那一行字，直接输入';
     }
+    if (d.type === 'cmd-s') { wePost({ type: 'edit-collect' }); }
     if (d.type === 'edit-items') {
       applyTextEdits(d.items || [], d.path || '');
+    }
+    // 页面里按 Esc 退出编辑：这边要把浮条收掉、顶栏按钮复位，
+    // 否则按钮还亮着「所见即所得」，人再点字却没反应。
+    if (d.type === 'edit-escape') {
+      weOn = false;
+      syncModeSwitch();
+      $('#weBar').classList.add('hidden');
     }
   });
 
@@ -3527,7 +3535,7 @@
     syncModeSwitch();
     $('#weBar').classList.remove('hidden');
     $('#weCount').textContent = '改了 0 处';
-    $('#weHint').textContent = '点击页面上需要修改的文字即可编辑';
+    $('#weHint').textContent = '点字直接改 · Esc 退出';
 
     if (stale) {
       // 换到最新版时不能把「正在看哪个文件」弄丢：showVersion 只会跳回入口页，
@@ -3694,6 +3702,15 @@
   });
 
   $('#weSave').onclick = () => { wePost({ type: 'edit-collect' }); };
+  // ⌘S 保存：编辑态下最自然的动作。焦点在 iframe 里时按键落在 iframe 上，
+  // 所以那边也会拦一次并 post 回来（见 inject.js 的 cmd-s）。
+  document.addEventListener('keydown', (e) => {
+    if (!weOn) return;
+    if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 's') {
+      e.preventDefault();
+      wePost({ type: 'edit-collect' });
+    }
+  }, true);
   $('#weCancel').onclick = async () => {
     const yes = await askConfirm('放弃本次文字修改并恢复原内容？', {
       title: '放弃改动', okLabel: '放弃并恢复', cancelLabel: '继续改', danger: true,

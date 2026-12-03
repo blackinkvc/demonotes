@@ -3774,6 +3774,37 @@ async function handleApi(req, res, u) {
         // 出现两次就判不出来，界面报「没法确定改哪一处」，看着就像所见即所得坏了。
         // 页面那边会带上 el.tagName，这里按标签把它圈住；圈出来正好一处才敢改。
         const tag = String((it && it.tag) || '').toLowerCase();
+        // 页面会带「同标签同原文里我是第几个」。空白模板里两段占位文字
+        // 都是「正文。」，按元素匹配必然命中两处；不认序号就只能报
+        // 「没法确定改哪一个」—— 用户改完字保存不了，这条路等于断的。
+        const idx = Number.isInteger(it && it.index) && it.index >= 0 ? it.index : 0;
+
+        // ① 首选：按**内层 HTML** 整段对。
+        //
+        // `<h2><em>—</em> 背景与问题</h2>` 这种夹着内联标签的段落，纯文本根本
+        // 在源码里搜不到（文字被标签切开了），只能靠 innerHTML 定位。
+        // 对上的那次替换是「把内层整段换掉」，结构原样保留。
+        const beforeHtml = String((it && it.html) || '');
+        const afterHtml = String((it && it.htmlAfter) || '');
+        if (/^[a-z][a-z0-9-]*$/.test(tag) && beforeHtml && afterHtml && beforeHtml !== afterHtml) {
+          const lit = beforeHtml.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const re = new RegExp('<' + tag + '(\\s[^>]*)?>' + lit + '</' + tag + '>', 'gi');
+          const hits = [];
+          let m;
+          while ((m = re.exec(src)) !== null) {
+            hits.push(m);
+            if (hits.length > 64) break;
+          }
+          const pick = hits.length === 1 ? hits[0] : (hits.length > idx ? hits[idx] : null);
+          if (pick) {
+            const full = pick[0];
+            const headEnd = full.indexOf('>') + 1;
+            const replaced = full.slice(0, headEnd) + afterHtml + full.slice(headEnd + beforeHtml.length);
+            src = src.slice(0, pick.index) + replaced + src.slice(pick.index + full.length);
+            continue;
+          }
+        }
+
         if (/^[a-z][a-z0-9-]*$/.test(tag)) {
           const open = new RegExp('<' + tag + '(\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'gi');
           const hits = [];
@@ -3781,16 +3812,17 @@ async function handleApi(req, res, u) {
           while ((m = open.exec(src)) !== null) {
             const inner = m[2];
             if (inner === before || inner === esc(before)) hits.push(m);
-            if (hits.length > 1) break;
+            // 同文同标签可能有一串（列表、卡片、模板占位句），别只看前两个就走
+            if (hits.length > 64) break;
           }
-          if (hits.length === 1) {
-            const m0 = hits[0];
-            const nextInner = m0[2] === before ? after : esc(after);
+          const pick = hits.length === 1 ? hits[0] : (hits.length > idx ? hits[idx] : null);
+          if (pick) {
+            const nextInner = pick[2] === before ? after : esc(after);
             // 内层文本紧跟在开始标签的 `>` 后面（正则保证），所以先切开头标签，
             // 再整段换掉内层 —— 比按字符串 indexOf 找一个可能重复的片段可靠。
-            const headEnd = m0[0].indexOf('>') + 1;
-            const replaced = m0[0].slice(0, headEnd) + nextInner + m0[0].slice(headEnd + m0[2].length);
-            src = src.slice(0, m0.index) + replaced + src.slice(m0.index + m0[0].length);
+            const headEnd = pick[0].indexOf('>') + 1;
+            const replaced = pick[0].slice(0, headEnd) + nextInner + pick[0].slice(headEnd + pick[2].length);
+            src = src.slice(0, pick.index) + replaced + src.slice(pick.index + pick[0].length);
             continue;
           }
           if (hits.length > 1) {
