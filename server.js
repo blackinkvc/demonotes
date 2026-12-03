@@ -706,6 +706,7 @@ function journalImport(p, extra) {
 function journalDelete(p, extra) {
   if (!p) return null;
   const s = projectSummary(p);
+  const purged = !!(extra && extra.purged);
   const detail = s.versions
     ? `共 ${s.versions} 版，最后一次收版 ${String(s.last).slice(0, 10)}，最多 ${s.maxFiles} 个文件`
     : '没有收过版本';
@@ -713,8 +714,12 @@ function journalDelete(p, extra) {
     key: `delete:${p.id}:${Date.now()}`,
     type: 'delete',
     pid: p.id, name: p.name, dir: p.path,
-    title: '从 Demonotes 里移出（版本快照仍留在数据目录）',
-    data: Object.assign({ summary: s, recoverable: true }, extra || {}, { detail }),
+    // 两种删除要能分得出来：一种是「只是不在编辑器里显示」，档案还在；
+    // 另一种是把档案移进废纸篓。日志里混成一句的话，事后根本查不出档案去哪了。
+    title: purged
+      ? '删除项目档案（已移入废纸篓）'
+      : '从 Demonotes 里移出（档案仍留在数据目录）',
+    data: Object.assign({ summary: s, recoverable: !purged }, extra || {}, { detail }),
   });
 }
 
@@ -3656,12 +3661,38 @@ async function handleApi(req, res, u) {
 
     if (!action && method === 'DELETE') {
       watcher.unwatch(id);
+      const gone = store.getProject(id);
+      if (!gone) return json(res, 404, { error: '项目不存在' });
+      // 两种删法，别混成一个模糊的「移除」：
+      //   ?purge=1 —— 连档案一起删（**移进废纸篓**，不是 rm；工作目录里的原文件一个字节不动）
+      //   默认     —— 只从列表里移除，档案留在数据目录，重新导入同一目录就接回版本线
+      const purge = u.searchParams.get('purge') === '1';
+      let trash = '';
+      let docsTrash = '';
+      if (purge) {
+        const pdir = path.join(store.HOME, 'projects', id);
+        if (fs.existsSync(pdir)) {
+          try {
+            trash = moveToTrash(pdir);
+          } catch (e) {
+            // 移不动就**什么都不删**：只从列表里抹掉、档案却还在，是最难解释的状态。
+            return json(res, 500, { error: '档案没法移进废纸篓：' + e.message });
+          }
+        }
+        // 项目档案（记录/<名字>-<id>/memory.md + daily.md）跟着一起走。
+        // 它删不掉也不该把整个删除拦下来 —— 版本档案才是主体。
+        try {
+          const dd = store.projdocs.docDir(gone);
+          if (fs.existsSync(dd)) docsTrash = moveToTrash(dd);
+        } catch (_) { /* 忽略 */ }
+      }
       // 记账要在 removeProject **之前**：之后就拿不到项目名和版本线了，
       // 而这一笔恰恰要写下「它有多少版、最后一版什么时候收的」。
-      const gone = store.getProject(id);
-      journalDelete(gone, { kind: 'remove' });
+      journalDelete(gone, { kind: purge ? 'purge' : 'remove', purged: purge, trash, docsTrash });
       store.removeProject(id);
-      return json(res, 200, { ok: true, journal: true });
+      return json(res, 200, {
+        ok: true, journal: true, purged: purge, trash, docsTrash,
+      });
     }
 
     // GET /api/projects/:id/versions/:v —— 某版 manifest

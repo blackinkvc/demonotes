@@ -943,6 +943,11 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 .del-more{margin-top:6px;font-size:11px;color:var(--fg3)}
 button.mini.primary.danger{background:var(--del);border-color:var(--del);color:#fff}
 button.mini.primary.danger:hover{border-color:var(--del);filter:brightness(1.12)}
+/* 「删除」这种**危险但不是默认动作**的按钮（三选一里那个）：
+   不填实心红——它和主按钮并排，两块实心会让人分不清哪个是「确定」。
+   红字 + 红边，认得出来，也不会顺手就点下去。 */
+button.mini.danger:not(.primary){color:var(--del);border-color:var(--del)}
+button.mini.danger:not(.primary):hover{background:rgba(226,72,77,.10);border-color:var(--del)}
 
 /* ==================================================== 拖入遮罩 */
 .drop-overlay{

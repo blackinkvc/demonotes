@@ -195,10 +195,13 @@
   //   2. 沙箱 iframe：没带 allow-modals 时浏览器直接忽略调用，同样返回 false。
   // 两种情况的表现都是「按钮点下去毫无反应」，而且不报错，极难排查。
   // 自己画一个，三种环境行为一致。
-  function uiDialog({ title, message, input, okLabel, cancelLabel, danger }) {
+  function uiDialog({ title, message, input, okLabel, cancelLabel, danger, altLabel, altDanger }) {
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
       wrap.className = 'modal';
+      // 三个按钮的场景目前只有「移除项目」：取消 / 删除记录 / 删除。
+      // 多给一个 `alt` 出口，而不是让人先选再确认——两个删除的含义差别很大，
+      // 摆在一起、各自写清后果，比藏在二次确认里更不容易点错。
       wrap.innerHTML = `
         <div class="modal-box dlg-box" role="dialog" aria-modal="true">
           <div class="modal-head">${escapeHtml(title)}</div>
@@ -209,6 +212,7 @@
           <div class="modal-foot">
             <button class="mini" data-act="cancel">${escapeHtml(cancelLabel || '取消')}</button>
             <button class="mini primary${danger ? ' danger' : ''}" data-act="ok">${escapeHtml(okLabel || '确定')}</button>
+            ${altLabel ? `<button class="mini${altDanger ? ' danger' : ''}" data-act="alt">${escapeHtml(altLabel)}</button>` : ''}
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -233,6 +237,10 @@
       };
       document.addEventListener('keydown', onKey, true);
       wrap.querySelector('[data-act="cancel"]').onclick = () => done(null);
+      if (altLabel) {
+        const alt = wrap.querySelector('[data-act="alt"]');
+        if (alt) alt.onclick = () => done('alt');
+      }
       wrap.querySelector('[data-act="ok"]').onclick = () => done(field ? field.value : true);
       wrap.onclick = (e) => { if (e.target === wrap) done(null); };
       setTimeout(() => (field || wrap.querySelector('[data-act="ok"]')).focus(), 0);
@@ -246,6 +254,24 @@
       title: o.title || '确认', message,
       okLabel: o.okLabel, cancelLabel: o.cancelLabel, danger: o.danger,
     })) === true;
+  }
+
+  /**
+   * 三选一：'ok' / 'alt' / null。
+   *
+   * 不用 askConfirm 凑：那边返回布尔，多出来的 'alt' 会被 `if (!ok)` 当成「确认」，
+   * 一个本该「只隐藏」的动作就会悄悄变成「删档案」。类型分开，才不会串。
+   */
+  async function askChoice(message, opts) {
+    const o = opts || {};
+    const r = await uiDialog({
+      title: o.title || '确认', message,
+      okLabel: o.okLabel, cancelLabel: o.cancelLabel, danger: o.danger,
+      altLabel: o.altLabel, altDanger: o.altDanger,
+    });
+    if (r === true) return 'ok';
+    if (r === 'alt') return 'alt';
+    return null;
   }
 
   /** 输入框：确定 -> 字符串（可能是空串）；取消 / Esc -> null */
@@ -2059,25 +2085,33 @@
         const node = el.closest('.tree-node');
         const nameEl = node && node.querySelector('.tname');
         const name = nameEl ? nameEl.textContent.trim() : id;
-        const ok = await askConfirm(
-          `把「${name}」从列表里移除？\n快照仍保留在磁盘上，重新导入同一目录即可恢复。`,
-          { title: '移除项目', okLabel: '移除', danger: true }
+        // 两种「不要了」，后果差得很远，所以拆成两个按钮摆出来：
+        //   删除记录 —— 列表里不显示，档案还在，重新导入同一目录就接回来
+        //   删除     —— 档案（所有版本）跟着进废纸篓，不可从列表里恢复
+        const choice = await askChoice(
+          `「${name}」\n\n`
+          + '删除记录 —— 只在列表里隐藏。档案还留在磁盘上，以后重新导入同一目录，版本线原样接回来。\n\n'
+          + '删除 —— 把这份档案（所有版本）移进废纸篓，版本线一起没了。工作目录里的原文件不动。',
+          { title: '移除项目', okLabel: '删除记录', altLabel: '删除', altDanger: true }
         );
-        if (!ok) return;
+        if (!choice) return;
+        const purge = choice === 'alt';
         let d = null;
-        try { d = await api(`/api/projects/${id}`, { method: 'DELETE' }); }
-        catch (err) { return toast('移除失败：' + err.message); }
-        if (d && d.error) return toast('移除失败：' + d.error);
+        try { d = await api(`/api/projects/${id}${purge ? '?purge=1' : ''}`, { method: 'DELETE' }); }
+        catch (err) { return toast((purge ? '删除' : '移除') + '失败：' + err.message); }
+        if (d && d.error) return toast('删除失败：' + d.error);
         if (current && current.id === id) {
           openTabs = openTabs.filter((x) => x !== id);
           // 走 clearSelection，标签高亮 / 状态栏 / 右侧面板一次全部对齐；
           // 之前只重绘了属性与舞台，标签栏会短暂留着已经删掉的项目。
-          clearSelection(`「${escapeHtml(name)}」已从列表移除。`
-            + '<br><span>其版本快照仍保留在磁盘上，重新导入同一目录即可恢复。</span>'
+          clearSelection(`「${escapeHtml(name)}」已${purge ? '删除' : '从列表移除'}。`
+            + (purge
+              ? `<br><span>档案已移入废纸篓（${escapeHtml(baseName(d && d.trash || '') || '废纸篓')}），需要的话可以从那里捞回来。</span>`
+              : '<br><span>档案仍在磁盘上，重新导入同一目录即可恢复原来的版本线。</span>')
             + '<div class="empty-act"><button class="mini" id="emptyToBoard">打开中台看板</button></div>');
         }
         await loadProjects();
-        toast('已移除「' + name + '」');
+        toast(purge ? `已删除「${name}」，档案在废纸篓里` : `已移除「${name}」，档案还在`);
       };
     });
     $$('#tree [data-diff]').forEach((el) => {
@@ -2158,7 +2192,7 @@
 
     if (i === 1) { toast('已从侧栏隐藏：' + entry.name); return; }
     if (d.registered && d.registered.length) {
-      toast(`已移到废纸篓；「${d.registered.join('、')}」的导入与快照仍保留，仅不再监听`);
+      toast(`已移到废纸篓；「${d.registered.join('、')}」的导入与档案仍保留，仅不再监听`);
       await loadProjects();
     } else toast('已移到废纸篓，可从废纸篓恢复');
   }
@@ -2263,7 +2297,7 @@
    * `新目录/页1.html`，如果只 showVersion(入口)，屏幕上还是别人的页面，
    * 人看不见自己刚建的文件，自然以为「没建成 / 目录没有了」。
    *
-   * 用最新版本的地址拼具体路径：轻量快照是直接读工作目录的，所以刚建、
+   * 用最新版本的地址拼具体路径：档案里每个文件都有真副本，所以刚建、
    * 还没进版本的文件也能打开；同时「所见即所得」要求「预览 == 工作目录现在」，
    * 用最新版正好满足。
    *
@@ -2543,7 +2577,7 @@
           ? (canTrack ? '<button class="mini primary" id="propsTrack">＋ 建版本线</button>'
             : '<span class="dim">文件不单独建版本线</span>')
           : '<span class="dim">本层没有可显示内容</span>'],
-        ['预览方式', '<span class="c-mod">实时读取（非快照）</span>'],
+        ['预览方式', '<span class="c-mod">实时读取（工作目录）</span>'],
       ];
       $('#props').innerHTML = rows.map(([k, val]) =>
         `<div class="prow"><span class="pk">${k}</span><span class="pv">${val}</span></div>`).join('');
@@ -2566,7 +2600,7 @@
       ['来源', srcLabel || '—'],
       ['入口文件', v && v.entry ? `<span class="mono">${escapeHtml(v.entry)}</span>` : '—'],
       ['文件数', v ? ((v.fileCount != null ? v.fileCount : (v.files || []).length) + ' 个') : '—'],
-      // 这一版到底存了什么：轻量 = 清单 + 小文本（不复制文件），完整 = 复制了一份
+      // 这一版到底存了什么：现在都是真文件；老版本可能是「只记清单」的轻量快照
       ['这一版存了', v ? snapStoreCell(v) : '—'],
       // 「这一版是谁写的」——自动识别 + 人工填写，见 lib/agent.js
       ['用哪个 agent', whoCell(current, 'agent')],
@@ -2596,18 +2630,23 @@
   }
 
   /**
-   * 「这一版存了」这一格：说清楚快照到底装了什么，别让人以为文件被搬走了。
-   * 轻量（默认）= 只记清单 + 小文本，项目本身一个字节都没复制；
-   * 完整备份 = 复制了一份进数据目录（占盘，但原目录没了也能回滚）。
+   * 「这一版存了」这一格：说清楚档案里到底装了什么，别让人以为文件被搬走了。
+   * 现在每版都是真文件（versions/vN/files/）；老的 lite 版本只有小文本，
+   * 仍然要能读出来——历史数据的口径不能被新版本改掉。
    */
   function snapStoreCell(v) {
     const mb = (n) => (Number(n) || 0) / 1048576;
     if (v.mode === 'full') {
-      const txt = `完整备份 · 复制 ${mb(v.copiedBytes).toFixed(0)}MB`;
-      return `<span class="c-add">${txt}</span>${v.partial ? ' <span class="dim">（部分大文件超出预算，仅记录清单）</span>' : ''}`;
+      // 右栏拿到的是**索引摘要**（listVersions），里面只有 fileCount，没有 files[]。
+      // 所以别按 files.length 算——那会一直显示 0，看着像「这一版什么都没存」。
+      const n = Number(v.fileCount) || (Array.isArray(v.files) ? v.files.length : 0);
+      const skipped = Array.isArray(v.files) ? v.files.filter((f) => f.skipped).length : 0;
+      const size = Number.isFinite(Number(v.copiedBytes)) ? ` · ${mb(v.copiedBytes).toFixed(0)}MB` : '';
+      return `<span class="c-add">档案 · ${n - skipped} 个文件${size}</span>`
+        + (skipped ? ` <span class="dim">（${skipped} 个超出预算，只记了清单）</span>` : '');
     }
     const n = v.storedFiles || 0;
-    return `<span class="c-mod">轻量 · 只记清单</span>`
+    return `<span class="c-mod">旧版轻量 · 只记清单</span>`
       + `<div class="dim" style="margin-top:2px">不复制文件；另存 ${n} 个小文本` // eslint-disable-line
       + `${n ? `（${mb(v.storedBytes).toFixed(1)}MB）` : ''}，可用于 diff / 对比 / 回滚</div>`;
   }
@@ -7764,7 +7803,8 @@
   // ============================================================ 状态栏
 
   function renderStatus() {
-    $('#sbWatch').textContent = `监听 ${STATE.backend} · 防抖 ${STATE.debounceMs}ms`;
+    // 老配置里可能没有 debounceMs（手写过 config.json 的都会碰到），别显示「undefinedms」
+    $('#sbWatch').textContent = `监听 ${STATE.backend} · 防抖 ${STATE.debounceMs || 3000}ms`;
     $('#sbHome').textContent = STATE.home;
     if (view === 'board') {
       $('#sbCur').textContent = '中台看板';
@@ -8842,53 +8882,22 @@
           ],
         },
         {
-          title: '快照方式（占多少盘）', rows: [
+          title: '档案（每个文件都留一份）', rows: [
             {
-              id: 'snapshotMode', type: 'select', name: '收一版时存什么',
-              desc: '**轻量（默认）**：只记一份清单（有哪些文件、多大、校验值），另外把小文本文件的内容留一份——够 diff、对比、回滚用。**项目本身一个字节都不复制**，导入 11GB 的文件夹，数据目录也只多几 MB。**完整备份**：把整个文件夹复制进数据目录（老行为），好处是原目录删了也能回滚，代价是磁盘跟着项目体积涨。',
-              options: [
-                { v: 'lite', l: '轻量 · 只记清单和小文本（默认）' },
-                { v: 'full', l: '完整备份 · 复制整个文件夹' },
-              ],
-              get: () => (settings.config.snapshotMode === 'full' ? 'full' : 'lite'),
-              set: (v) => saveConfig({ snapshotMode: v }),
+              id: 'archiveWhere', type: 'static', name: '存在哪里',
+              desc: '每一版的每个文件都是一份**真文件**，落在 `数据目录/projects/<项目>/versions/vN/files/` 下，'
+                + '相对路径和你的工作目录一模一样 —— 用 Finder 打开任意一版，看到的就是那一版完整的项目。'
+                + '没改动的文件与上一版共用同一份（硬链接），所以收几十版也只多占真正改动过的那几个文件。',
+              get: () => settings.home,
+              actions: [{ label: '打开', fn: () => openSys(settings.home) }],
             },
             {
-              id: 'snapshotTextKB', type: 'number', name: '小文本存到多大', unit: 'KB',
-              desc: '轻量方式下，单个文本文件超过这个大小就只记信息、不存内容（它仍然会出现在版本清单里，只是不能 diff 和回滚）。',
-              min: 1, max: 4096, step: 32,
-              get: () => settings.config.snapshotTextKB || 256,
-              set: (v) => saveConfig({ snapshotTextKB: v }),
-            },
-            {
-              id: 'snapshotInlineMB', type: 'number', name: '一版最多存多少文本', unit: 'MB',
-              desc: '轻量方式下整版文本的上限，优先保存较小的文件。为包含「数千个 md」的项目提供保底，避免日志类大文件占用全部配额。',
-              min: 0, max: 500, step: 5,
-              get: () => (settings.config.snapshotInlineMB === 0 ? 0 : (settings.config.snapshotInlineMB || 20)),
-              set: (v) => saveConfig({ snapshotInlineMB: v }),
-            },
-            {
-              id: 'snapshotCopyMB', type: 'number', name: '完整备份的复制预算', unit: 'MB',
-              desc: '仅在「完整备份」下生效：单版最多复制该容量，超出部分仅记录不复制。设为 0 表示全部不复制（等同轻量）。',
+              id: 'snapshotCopyMB', type: 'number', name: '单版复制预算', unit: 'MB',
+              desc: '一版最多写多少 MB 进档案。超出预算的文件只记清单（路径 / 大小 / 校验值），'
+                + '并在版本属性里如实标出「N 个没写出」——不假装完整。0 表示不设上限。',
               min: 0, max: 50000, step: 100,
-              get: () => (settings.config.snapshotCopyMB === 0 ? 0 : (settings.config.snapshotCopyMB || 500)),
+              get: () => (settings.config.snapshotCopyMB === 0 ? 0 : (settings.config.snapshotCopyMB || 2048)),
               set: (v) => saveConfig({ snapshotCopyMB: v }),
-            },
-            {
-              id: 'snapshotSlim', type: 'action', name: '立刻清理已复制的副本',
-              desc: '删除**已收版本**中复制出的文件（仅保留小文本），释放磁盘空间。原项目文件夹不受影响——这些文件本就复制自该目录。切回「完整备份」后新收的版本不受影响。',
-              get: () => '',
-              actions: [{
-                label: '现在清理',
-                fn: async () => {
-                  const d = await api('/api/snapshots/slim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-                  if (d.error) return toast(d.error);
-                  if (!d.versions) return toast('没有要清理的副本（已经是轻量快照了）');
-                  toast(`已清理 ${d.versions} 版，释放约 ${d.freedMB}MB（保留 ${d.textKept} 个文本文件）`);
-                  await loadSettings().catch(() => {});
-                  renderSettings();
-                },
-              }],
             },
           ],
         },
@@ -9169,7 +9178,7 @@
             {
               id: 'calNote', type: 'static', name: '圆圈里的数是怎么算的',
               desc: '一天里同一个文件被改了三版，仍然只算 **1 个** —— 否则「改得勤」会冒充「改得多」，'
-                + '横条之间就没法比了。第一版没有上一版可比，那份快照里的文件全部算作动过。'
+                + '横条之间就没法比了。第一版没有上一版可比，那份档案里的文件全部算作动过。'
                 + '数据来自 `/api/cal?month=`，和版本线是同一份。',
               get: () => '如需核对：将浏览器直接指向 /api/cal?month=YYYY-MM',
             },
@@ -9444,7 +9453,7 @@
             { id: 'ver', type: 'static', name: '版本', desc: 'Demonotes · AI 产出物的版本主线', get: () => settings.version },
             {
               id: 'home', type: 'static', name: '数据目录',
-              desc: '所有版本快照存在这里，**绝不写进被监听的工作目录**。',
+              desc: '所有版本档案存在这里，**绝不写进被监听的工作目录**。',
               get: () => settings.home,
               actions: [{ label: '打开', fn: () => openSys(settings.home) }],
             },
@@ -9460,7 +9469,7 @@
             },
             {
               id: 'libStats', type: 'static', name: '版本库',
-              desc: '显示已收录内容总量及占用空间。数据只增不删，从索引中移除项目不会删除其快照。',
+              desc: '显示已收录内容总量及占用空间。数据只增不删，「删除记录」不会动档案，「删除」才会把它移进废纸篓。',
               get: () => {
                 const s = settings.stats || {};
                 return `${s.projects || 0} 个项目 · ${s.versions || 0} 个版本 · ${fmtBytes(s.bytes || 0)}`;
