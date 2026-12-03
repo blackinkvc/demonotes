@@ -33,6 +33,7 @@ const { WatcherManager } = require('./lib/watcher');
 const render = require('./lib/render');
 const publish = require('./lib/publish');
 const themesLib = require('./lib/themes');
+const tplLib = require('./lib/templates');   // 新建 HTML 项目的 10 个模板，见 lib/templates.js
 const { makeZip } = require('./lib/zip');
 const { execFile, execFileSync } = require('child_process');
 
@@ -5127,6 +5128,94 @@ async function handleApi(req, res, u) {
       ...out,
       project: first ? first.project : null,
       snapshot: first ? first.snapshot : null,
+    });
+  }
+
+  // -------------------------------------------------- HTML 项目模板
+  //
+  // GET /api/templates —— 右栏那排卡片要用：名字、一句话说明、主色。
+  // 不带正文：10 份 HTML 加起来几十 KB，每次渲染右栏都传一遍纯属浪费。
+  if (rest[0] === 'templates' && method === 'GET') {
+    return json(res, 200, { templates: tplLib.list() });
+  }
+
+  // -------------------------------------------------- 新建 HTML 项目
+  //
+  // POST /api/newhtml   { name, template }
+  //
+  // 「新建 HTML」不再是在**当前项目里**添一个 index.html。
+  //
+  // 理由很简单：一个人会写很多个页面（报告、作品集、公众号稿…），全都叫
+  // index.html 又都躺在同一个项目根下，第二次新建就会撞名、第三次就分不清谁是谁，
+  // 版本线也会被搅成一锅 —— 明明是两个不相干的产出，diff 里却显示「改了一个文件」。
+  //
+  // 所以一个页面 = 一个独立文件夹 = 一条独立版本线，落在工作根目录下：
+  //   <工作根目录>/<项目名>/index.html
+  //   <工作根目录>/<项目名>/README.md
+  // 跟 Obsidian 的一个 vault 里装一堆笔记是一个意思。
+  if (rest[0] === 'newhtml' && method === 'POST') {
+    const b = await body(req);
+    const tplId = String(b.template || 'blank');
+    const tpl = tplLib.get(tplId);
+    if (!tpl) return json(res, 400, { error: '没有这个模板：' + tplId });
+
+    let name = String(b.name || '').trim().replace(/\s+/g, ' ');
+    if (!name) name = '未命名页面';
+    if (name.length > 60) return json(res, 400, { error: '项目名太长了（60 字以内）' });
+    // 目录名里不能出现分隔符，也不能是 . / ..（会指到父目录去）
+    if (/[\/\\:\0]/.test(name) || name === '.' || name === '..') {
+      return json(res, 400, { error: '项目名里不能有 / \\ : 这些符号' });
+    }
+
+    const root = store.inboxDir();
+    try { fs.mkdirSync(root, { recursive: true }); } catch (e) {
+      return json(res, 500, { error: '工作根目录建不出来：' + e.message });
+    }
+    const abs = path.join(root, name);
+    if (!within(abs, root)) return json(res, 403, { error: '路径越界了' });
+
+    // 同名文件夹已经在了：把已有的那条项目一起带回去，前端好直接「打开它」——
+    // 只回一句「重名」，人还得自己去左边找，白跑一趟。
+    if (fs.existsSync(abs)) {
+      const dup = store.listProjects().find((p) => path.resolve(p.path) === path.resolve(abs)) || null;
+      return json(res, 409, {
+        error: `工作根目录里已经有「${name}」这个文件夹了`,
+        exists: abs,
+        project: dup,
+      });
+    }
+
+    try {
+      fs.mkdirSync(abs);
+      fs.writeFileSync(path.join(abs, 'index.html'), tplLib.render(tpl.id, name), 'utf8');
+      fs.writeFileSync(path.join(abs, 'README.md'), tplLib.readme(name, tpl.id), 'utf8');
+    } catch (e) {
+      // 写了一半（多半是磁盘满/权限）：把刚建的目录收掉，别留个空壳在那儿。
+      try { fs.rmdirSync(abs); } catch (_) {}
+      return json(res, 500, { error: '写入失败：' + e.message });
+    }
+
+    let p;
+    try {
+      p = store.addProject({ name, rootPath: abs, group: root });
+    } catch (e) {
+      return json(res, 500, { error: '项目登记失败：' + e.message });
+    }
+    if (store.readConfig().autoSnapshot !== false) watcher.watch(p);
+    journalImport(p, { group: root, template: tpl.id });
+    let snapshot = null;
+    try {
+      snapshot = takeSnapshot(p.id, { note: '新建 HTML 项目（' + tpl.name + '）', source: 'import' });
+    } catch (_) { /* 收版失败不影响新建本身 */ }
+    broadcast('import', { projectId: p.id, name: p.name });
+
+    return json(res, 200, {
+      ok: true,
+      project: p,
+      snapshot,
+      template: tpl.id,
+      path: abs,
+      entry: 'index.html',
     });
   }
 

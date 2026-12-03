@@ -1863,7 +1863,12 @@
     }
     loose.sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-    let html = loose.map((p) => projNodeHtml(p, p.name, 0)).join('');
+    // 工作区节点本身也可能被登记成项目（早期「新建落工作根目录」会自动登记）。
+    // 那样同一目录在树里出现两次：一次项目行、一次工作区节点。只留工作区节点。
+    const groupKeys = new Set([...groups.keys()].map((g) => normRoot(g)));
+    const flat = loose.filter((p) => !groupKeys.has(normRoot(p.path)));
+
+    let html = flat.map((p) => projNodeHtml(p, p.name, 0)).join('');
 
     for (const g of [...groups.keys()].sort()) {
       const list = groups.get(g);
@@ -3908,8 +3913,139 @@
   // 建完**当场把新文件打开** —— 新建一个文件却要再点两下才能开始写，
   // 那这个按钮就只是「在磁盘上留了个空壳」，没帮上任何忙。
   // SQLite 是二进制，不进文本编辑器（进去只会是一屏乱码），建完只提示路径。
+  // ---------------------------------------------------------------- 新建 HTML 项目
+  //
+  // 一个页面 = 一个独立文件夹 = 一条独立版本线。
+  //
+  // 以前「新建 HTML」是往**当前项目**里加一个 index.html。写第一个页面没问题，
+  // 写第二个就撞名，写到第五个就分不清谁是谁；版本线也被搅在一起，明明是两个
+  // 不相干的产出，diff 里却显示「改了一个文件」。
+  //
+  // 现在的形态跟 Obsidian 的一个 vault 装一堆笔记一样：
+  //   <工作根目录>/<项目名>/index.html + README.md
+  // 每建一个 = 新项目 + 收首版 + 立刻打开预览。
+  const TPL_KEY = 'dn.tplCollapsed';
+  let TPL_LIST = [];
+
+  function tplCollapsed() {
+    try { return localStorage.getItem(TPL_KEY) === '1'; } catch (_) { return false; }
+  }
+
+  function renderTplBox() {
+    const box = $('#tplBox');
+    if (!box) return;
+    const closed = tplCollapsed();
+    const btn = $('#tplToggle');
+    if (btn) btn.textContent = closed ? '模板 ▸' : '模板 ▾';
+    box.classList.toggle('hidden', closed);
+    if (closed) { box.innerHTML = ''; return; }
+    if (!TPL_LIST.length) { box.innerHTML = '<div class="newpage-hint">正在读取模板…</div>'; return; }
+    box.innerHTML =
+      '<div class="newpage-grid">'
+      + TPL_LIST.map((t) => `
+        <button class="newpage-card" data-tpl="${escapeHtml(t.id)}"
+                title="${escapeHtml(t.name)} · ${escapeHtml(t.desc || '')}">
+          <span class="dot" style="background:${escapeHtml(t.tone || '#8b93a6')}"></span>
+          <span class="nm">${escapeHtml(t.name)}</span>
+        </button>`).join('')
+      + '</div>'
+      + '<div class="newpage-hint">一个模板 = 一个独立文件夹（index.html + README.md），各占一条版本线。</div>';
+    $$('#tplBox [data-tpl]').forEach((b) => { b.onclick = () => newHtmlProject(b.dataset.tpl); });
+  }
+
+  async function loadTemplates() {
+    try {
+      const d = await api('/api/templates');
+      TPL_LIST = Array.isArray(d.templates) ? d.templates : [];
+    } catch (_) { TPL_LIST = []; }
+    renderTplBox();
+  }
+
+  /** 「未命名页面」「未命名页面 2」…挑一个没被占的，省得第一个人就撞名。 */
+  function freeUntitled() {
+    const root = normRoot((settings && settings.derived && settings.derived.inboxDir) || '');
+    const used = new Set();
+    for (const p of projects) {
+      const g = p.group ? normRoot(p.group) : '';
+      if (!root || g === root) used.add(p.name);
+    }
+    if (!used.has('未命名页面')) return '未命名页面';
+    for (let i = 2; i < 500; i++) if (!used.has('未命名页面 ' + i)) return '未命名页面 ' + i;
+    return '未命名页面 ' + Date.now();
+  }
+
+  /** 在左树里把这个项目那一行滚出来（工作区节点可能正收着）。 */
+  async function revealProjectRow(id) {
+    const p = projects.find((x) => x.id === id);
+    if (!p) return;
+    if (p.group) {
+      const g = normRoot(p.group);
+      if (collapsed.has('g:' + g)) { collapsed.delete('g:' + g); saveTreeState(); }
+      // 工作区那一层的清单是「建这个项目之前」读的，里面不可能有它。
+      // 不作废就会走进兜底的「深层已导入项目」小节 —— 明明就在根下，却像藏在深处。
+      fsCache.delete(g);
+      fsPromises.delete(g);
+      try { await ensureFs(g); } catch (_) {}
+    }
+    // 项目自身那层也展开：新项目里就两个文件，展开着才像「笔记」
+    if (!fsOpen.has(p.path)) { fsOpen.add(p.path); saveTreeState(); }
+    renderTree();
+    const node = document.querySelector(`#tree .tree-node.proj[data-id="${id}"]`);
+    if (!node) return;
+    try { node.scrollIntoView({ block: 'center' }); } catch (_) {}
+    node.classList.add('flash');
+    setTimeout(() => node.classList.remove('flash'), 1200);
+  }
+
+  async function openHtmlProject(p) {
+    if (!p) return;
+    const hit = projects.find((x) => x.id === p.id) || p;
+    selectProject(hit.id);
+    await revealProjectRow(hit.id);
+    // 新页面第一眼该是「长什么样」，不是一张属性表
+    const shown = await previewProjectFile(hit, 'index.html');
+    if (shown) await setMode('wysiwyg');
+  }
+
+  async function newHtmlProject(tplId) {
+    const tpl = TPL_LIST.find((x) => x.id === tplId)
+      || { id: tplId || 'blank', name: '空白页', desc: '' };
+    const root = (settings && settings.derived && settings.derived.inboxDir) || '';
+    const got = await uiForm({
+      title: '新建页面 · ' + tpl.name,
+      message: `会在工作根目录（${root}）下建一个独立文件夹，里面有 index.html 和 README.md。`
+        + '每个页面各占一条版本线，互不干扰。',
+      fields: [{ key: 'name', label: '项目名', value: freeUntitled(), placeholder: '例如 2026Q1 复盘' }],
+      okLabel: '创建',
+      cancelLabel: '取消',
+    });
+    if (got === null) return;
+    const name = String(got.name || '').trim();
+    if (!name) return toast('项目名不能为空');
+
+    const r = await api('/api/newhtml', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, template: tpl.id }),
+    });
+    if (r.error) {
+      // 撞名时服务端会把已有的那条项目带回来，直接「打开它」比让人去左边找强
+      if (r.project) {
+        const yes = await askConfirm(`${r.error}，要打开它吗？`, {
+          title: '已经有了', okLabel: '打开它', cancelLabel: '算了',
+        });
+        if (yes) { await loadProjects(); await openHtmlProject(r.project); }
+      } else toast(r.error);
+      return;
+    }
+    await loadProjects();
+    await openHtmlProject(r.project);
+    toast(`已新建「${r.project.name}」· ${tpl.name}`);
+  }
+
   const NEWFILE_KINDS = {
-    html: { label: 'HTML', def: 'index.html' },
+    // html 不在这张表里：它不是「在项目里添一个文件」，而是新建一整个项目。
+    // 入口见上面的 newHtmlProject（侧栏按钮和右栏模板卡片都走它）。
     md: { label: 'Markdown', def: 'note.md' },
     sqlite: { label: 'SQLite 数据库', def: 'data.sqlite' },
   };
@@ -3989,6 +4125,8 @@
   $$('[data-newfile]').forEach((btn) => {
     btn.onclick = async () => {
       const kind = btn.dataset.newfile;
+      // HTML：不是「往当前项目里加一个 index.html」，而是新建一个独立项目
+      if (kind === 'html') return newHtmlProject('blank');
       const k = NEWFILE_KINDS[kind];
       if (!k) return;
       const place = await newFilePlace();
@@ -10436,9 +10574,18 @@
     loadTreeState();
     renderStatus();
     await loadProjects();
+    // 模板卡片不等别的：它只依赖 /api/templates，早点画出来，右栏不至于空一块。
+    loadTemplates();
     // 提示词要先读：右栏是「现在这个项目还有哪几条没做」，
     // 没有缓存时它会画成「还没提过」，看着像功能没生效。
     await loadPrompts();
+    const tplBtn = $('#tplToggle');
+    if (tplBtn) {
+      tplBtn.onclick = () => {
+        try { localStorage.setItem(TPL_KEY, tplCollapsed() ? '0' : '1'); } catch (_) {}
+        renderTplBox();
+      };
+    }
 
     if (navTouched) {
       // 用户在启动过程中已经自己切过视图了，别抢回来
