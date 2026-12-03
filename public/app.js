@@ -42,6 +42,10 @@
   let current = null;      // 当前项目
   let versions = [];       // 当前项目版本线
   let curVersion = null;   // 当前选中版本
+  // 版本预览里「正在看哪一个文件」的相对路径（空串 = 入口页）。
+  // 新建的文件往往不是入口，切版本 / 跟随最新版时必须把它带上，
+  // 否则每来一个新版本，屏幕就跳回 index.html / README，人以为自己点错了。
+  let curRel = '';
   let notes = [];          // 批注（已落盘，服务端为准）
   let pendingPick = null;  // 点选得到的定位信息
   let picking = false;
@@ -633,8 +637,13 @@
       $('#dropBar').classList.add('hidden');
       $('#dropBar i').style.width = '0%';
       $('#dropList').innerHTML = '';
-      $('#dropTitle').textContent = '松开以复制到收件箱';
-      $('#dropSub').textContent = '支持 html 文件与整个项目文件夹';
+      // 桌面版能拿到真实路径，所以是「原地接入」；网页版拿不到，只能复制。
+      // 两种行为的说明必须不一样，否则用户会以为文件被搬走了。
+      const native = dnCanPickFolder();
+      $('#dropTitle').textContent = native ? '松开即导入（原地读取）' : '松开以复制到工作根目录';
+      $('#dropSub').textContent = native
+        ? '文件夹只登记路径，不复制文件'
+        : '网页版拿不到路径，只能复制一份';
     }
   }
 
@@ -683,6 +692,19 @@
       if (f) entries.push({ kind: 'file', file: f, name: f.name });
     }
     if (!entries.length) { showDrop(false); toast('未读取到文件'); return; }
+
+    // 桌面版本该由外壳接住（DropWebView 拿得到真实路径，走「原地接入」）。
+    // 能走到这里说明外壳那层没截住，而我们手里只有字节、没有路径 —— 这时候
+    // 默默复制一份是最坏的结果：用户以为文件被引用了，实际工作目录里多了一坨副本。
+    // 所以问一句，说清楚代价再干。
+    if (dnCanPickFolder() && typeof window.dnDropPaths === 'function') {
+      const go = await askConfirm(
+        '这次没拿到文件路径，只能复制一份到工作根目录（变成副本，原目录的改动不会同步）。要继续吗？',
+        { title: '没拿到路径', okLabel: '复制一份', cancelLabel: '算了' },
+      );
+      if (!go) { showDrop(false); return; }
+    }
+
     await doImport(entries);
   });
 
@@ -788,7 +810,7 @@
       await loadProjects();
       selectProject(fin.project.id);
       showDrop(false);
-      toast(`已加入收件箱：${fin.project.name}`);
+      toast(`已复制到工作根目录：${fin.project.name}`);
     } catch (err) {
       if (token) { try { await postJson('/api/import/cancel', { token }); } catch (_) {} }
       showDrop(false);
@@ -797,6 +819,44 @@
       importing = false;
     }
   }
+
+  // ============================================================ 桌面版拖入（按路径）
+  //
+  // 网页里 JS 拿不到拖入项的原始路径（浏览器的安全策略，改不了），所以上面那套
+  // 只能把字节读出来再写一份。桌面外壳在 WKWebView 这一层就能拿到 file:// 路径
+  // （见 macos/build/main.swift 的 DropWebView），拿到之后调这里 —— 有路径就不必
+  // 复制：文件夹交给后台**原地登记**，项目里读的还是你磁盘上原来那一份。
+  //
+  // 单个文件没有目录可挂，后台会复制一份到工作根目录（和新建文件的落点一致）。
+  window.dnDropPaths = async (paths) => {
+    const list = Array.isArray(paths) ? paths.filter((x) => typeof x === 'string' && x) : [];
+    if (!list.length || importing) return;
+    importing = true;
+    showDrop(true);
+    try {
+      dropSay(`正在登记 ${list.length} 项…`, 0.08);
+      const r = await postJson('/api/import/paths', { paths: list });
+      if (r.error) throw new Error(r.error);
+      await loadProjects();
+      const ok = (r.imported || []).concat(r.copied || []);
+      if (ok[0] && ok[0].project) selectProject(ok[0].project.id);
+      showDrop(false);
+      const ref = (r.imported || []).length;
+      const cp = (r.copied || []).length;
+      const bad = (r.failed || []).length;
+      const bits = [];
+      if (ref) bits.push(`${ref} 个文件夹原地接入（没有复制）`);
+      if (cp) bits.push(`${cp} 个文件复制到工作根目录`);
+      if (bad) bits.push(`${bad} 项没导进来`);
+      toast(bits.length ? bits.join('，') : '没有可导入的内容');
+      if (bad) console.warn('[drop] 没能导入的项：', r.failed);
+    } catch (err) {
+      showDrop(false);
+      toast('导入失败：' + (err && err.message ? err.message : err));
+    } finally {
+      importing = false;
+    }
+  };
 
   // ============================================================ 数据加载
 
@@ -815,7 +875,7 @@
     const d = await api(`/api/projects/${current.id}/versions`);
     versions = d.versions || [];
     if (!versions.length) {
-      curVersion = null;
+      curVersion = null; curRel = '';
       renderTree(); renderTabs(); renderProps(); renderStage(); renderStatus(); fillCompareSelects();
       return;
     }
@@ -869,6 +929,7 @@
     const p = projects.find((x) => x.id === id) || null;
     if (!p) return;
     current = p;
+    curRel = '';                  // 换项目 = 回到入口页
     rememberProject(id);
     liveNode = null;
     dirBoardState = null;
@@ -915,7 +976,7 @@
     if (node && node.kind === 'file' && node.path) cursorDir = normRoot(parentDir(node.path));
     if (!(opt && opt.keepBoardBack)) boardBack = null;
     versions = [];
-    curVersion = null;
+    curVersion = null; curRel = '';
     notes = [];
     pendingPick = null;
     emptyMsg = null;
@@ -1007,7 +1068,7 @@
     current = null;
     liveNode = null;
     versions = [];
-    curVersion = null;
+    curVersion = null; curRel = '';
     notes = [];
     emptyMsg = null;
     picking = false;
@@ -1080,7 +1141,7 @@
     current = null;
     liveNode = null;
     versions = [];
-    curVersion = null;
+    curVersion = null; curRel = '';
     notes = [];
     pendingPick = null;
     emptyMsg = null;
@@ -1277,7 +1338,7 @@
     dirBoardState = null;
     boardBack = null;
     versions = [];
-    curVersion = null;
+    curVersion = null; curRel = '';
     notes = [];
     pendingPick = null;
     emptyMsg = msg || null;
@@ -2178,13 +2239,104 @@
   function showVersion(v) {
     if (!current) return;
     curVersion = v;
-    if (!compareOn) $('#frame').src = previewUrlS(current.id, v);
+    if (!compareOn) {
+      $('#frame').src = curRel
+        ? withStamp(`${previewOrigin()}/p/${current.id}/${v}/${curRel.split('/').map(encodeURIComponent).join('/')}`)
+        : previewUrlS(current.id, v);
+    }
     const latest = versions.length ? versions[versions.length - 1].version : null;
     if (v === latest) $('#newVerBar').classList.add('hidden');
     renderTree(); renderTabs(); renderProps(); renderStatus();
   }
 
   function versionOf(v) { return versions.find((x) => x.version === v) || null; }
+
+  /**
+   * 在项目预览里打开**某一个具体文件**，而不是入口页。
+   *
+   * 新建之后必须「直接看见刚建的那个东西」：入口是 index.html 的项目里新建
+   * `新目录/页1.html`，如果只 showVersion(入口)，屏幕上还是别人的页面，
+   * 人看不见自己刚建的文件，自然以为「没建成 / 目录没有了」。
+   *
+   * 用最新版本的地址拼具体路径：轻量快照是直接读工作目录的，所以刚建、
+   * 还没进版本的文件也能打开；同时「所见即所得」要求「预览 == 工作目录现在」，
+   * 用最新版正好满足。
+   *
+   * @returns {Promise<boolean>} 打不开（连一版都没有）时 false，调用方好退回源码。
+   */
+  async function previewProjectFile(proj, rel, opt) {
+    if (!proj || !rel) return false;
+    if (!current || current.id !== proj.id) selectProject(proj.id);
+    if (!versions.length) await loadVersions();
+    const latest = versions.length ? versions[versions.length - 1].version : null;
+    if (!latest) return false;
+
+    curVersion = latest;
+    curRel = String(rel);
+    liveNode = null;
+    dirBoardState = null;
+    if (!(opt && opt.keepBoardBack)) boardBack = null;
+    emptyMsg = null;
+    compareOn = false;
+    $('#compareBtn').classList.remove('on');
+    $('#compareWrap').classList.add('hidden');
+    $('#frameWrap').classList.remove('hidden');
+    $('#dirBoard').classList.add('hidden');
+    $('#newVerBar').classList.add('hidden');
+    showVersion(latest);       // 走同一条路：curRel 已经记下，切到哪版都停在这个文件上
+    renderStage();
+    return true;
+  }
+
+  /**
+   * 把某个路径在左树里「亮出来」：逐级展开祖先、丢掉那几层缓存、滚到它。
+   *
+   * 需求原话：「新建之后，重新更新软件后，目录没有了」——文件其实好好躺在磁盘上，
+   * 只是项目行是收起的、列表缓存还是新建之前那一份，屏幕上一点动静都没有。
+   * 新建完不把这一行走出来，等于没建成。
+   */
+  async function revealInTree(absTarget) {
+    const abs = normRoot(absTarget);
+    if (!abs) return;
+    // 归属：最近的已导入项目；没有再退到工作区分组
+    let root = '';
+    let bestLen = -1;
+    for (const p of projects) {
+      const r = normRoot(p.path);
+      if (r && isUnder(abs, r) && r.length > bestLen) { root = r; bestLen = r.length; }
+    }
+    if (!root) {
+      for (const p of projects) {
+        const g = p.group ? normRoot(p.group) : '';
+        if (g && isUnder(abs, g) && g.length > bestLen) { root = g; bestLen = g.length; }
+      }
+    }
+    if (!root) return;
+
+    // 从根一路开到目标（含它自己），中间任何一层收起，新行都不会出现在屏幕上
+    const chain = [];
+    let cur = abs;
+    while (cur && cur.length > root.length) {
+      chain.unshift(cur);
+      const up = parentDir(cur);
+      if (!up || up === cur) break;
+      cur = up;
+    }
+    const dirs = [root, ...chain];
+    for (const d of dirs) fsOpen.add(d);
+    // 缓存必须作废：那一层是「建文件之前」的清单，里面不可能有它
+    for (const d of dirs) { fsCache.delete(d); fsPromises.delete(d); }
+    saveTreeState();
+    await Promise.all(dirs.map((d) => ensureFs(d)));
+    renderTree();
+
+    const row = document.querySelector(`[data-fsfile="${CSS.escape(abs)}"], [data-fsdir="${CSS.escape(abs)}"]`);
+    const node = row && row.closest('.tree-node');
+    if (!node) return;
+    try { node.scrollIntoView({ block: 'center' }); } catch (_) {}
+    node.classList.add('flash');
+    setTimeout(() => node.classList.remove('flash'), 1200);
+  }
 
   // ============================================================ ④ 右侧属性面板
 
@@ -3188,6 +3340,7 @@
     if (!list.length) return toast('这个项目里没有可编辑的文本文件');
 
     $('#editDrawer').classList.remove('hidden');
+    syncModeSwitch();
     $('#editFiles').innerHTML = list.map((f) => (f.inRoot
       ? `<button class="dchip" data-path="${escapeHtml(f.relPath)}">${escapeHtml(f.relPath)}</button>`
       // 只读的标一下：点开才发现「只能看」比事先知道更烦
@@ -3231,6 +3384,7 @@
     $('#editDrawer').classList.add('hidden');
     editPath = null; editOrig = ''; editWritable = false;
     editPid = null; editVer = '';
+    syncModeSwitch();
     return true;
   }
 
@@ -3292,7 +3446,6 @@
     ].filter(Boolean).join('<span class="dim"> · </span>');
   }
 
-  $('#editBtn').onclick = () => openEditor();
   $('#editClose').onclick = () => closeEditor();
   $('#editSave').onclick = () => saveEditFile();
 
@@ -3343,6 +3496,14 @@
     try { return decodeURIComponent(m[1] || 'index.html'); } catch (_) { return ''; }
   }
 
+  /** 从 iframe 的 src 里读出「现在看的是哪个文件」（查参数要剥掉，否则会算进文件名） */
+  function relFromFrameSrc(src) {
+    try {
+      const u = new URL(String(src || ''));
+      return relFromPreviewPath(u.pathname) || '';
+    } catch (_) { return ''; }
+  }
+
   async function startTextEdit() {
     if (!current) return toast('请先选择项目');
     if (!curVersion) return toast('该项目尚无版本，请先收一版');
@@ -3358,13 +3519,17 @@
     const stale = latest && curVersion !== latest;
 
     weOn = true;
-    $('#weBtn').classList.add('on');
+    syncModeSwitch();
     $('#weBar').classList.remove('hidden');
     $('#weCount').textContent = '改了 0 处';
     $('#weHint').textContent = '点击页面上需要修改的文字即可编辑';
 
     if (stale) {
-      showVersion(latest);
+      // 换到最新版时不能把「正在看哪个文件」弄丢：showVersion 只会跳回入口页，
+      // 于是在新目录里新建的那一页会被换成 README / index，人刚点开的东西凭空消失。
+      const rel = relFromFrameSrc($('#frame').src);
+      if (rel) await previewProjectFile(current, rel, { keepBoardBack: true });
+      else showVersion(latest);
       toast('已切换至最新版本 ' + latest + '，以确保编辑内容与工作目录一致');
     } else {
       wePost({ type: 'edit-on' });
@@ -3377,7 +3542,7 @@
     if (!weOn) return;                 // 没开着就别去碰 iframe（启动阶段会被调到）
     wePost({ type: discard ? 'edit-clear' : 'edit-off' });
     weOn = false;
-    $('#weBtn').classList.remove('on');
+    syncModeSwitch();
     $('#weBar').classList.add('hidden');
   }
 
@@ -3435,9 +3600,94 @@
     }
   }
 
-  $('#weBtn').onclick = () => {
-    if (weOn) stopTextEdit(false); else startTextEdit();
-  };
+  // ------------------------------------------------------------ 三种看法：查看 / 所见即所得 / 源码
+  //
+  // 同一份预览的三种用法，一个时刻只有一种：
+  //   查看       纯 iframe，点链接照常跳；
+  //   所见即所得  注入脚本把页面上的文字变成可编辑，保存写回工作目录里的源文件；
+  //   源码       右侧抽屉里直接改文本文件。
+  //
+  // 为什么必须互斥：改文字靠的是「页面上这段字 == 文件里这段字」，抽屉一开就盖住
+  // 半个页面，人点不准；反过来在改文字时开抽屉，未保存的改动就无声地丢了。
+  // 以前是两个各自为政的按钮，看不出「我现在在哪个模式」，所以并成一个分段开关。
+  function curMode() {
+    if (!$('#editDrawer').classList.contains('hidden')) return 'code';
+    return weOn ? 'wysiwyg' : 'view';
+  }
+  function syncModeSwitch() {
+    const m = curMode();
+    $$('#modeSwitch [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    // 浮条只在「所见即所得」下有用，切走就收掉——留着会挡住页面底部
+    if (m !== 'wysiwyg' && !weOn) $('#weBar').classList.add('hidden');
+  }
+  /** 这个绝对路径属于哪个已导入项目（取最深的那层），以及它在项目里的相对路径。 */
+  function projectForPath(abs) {
+    const target = normRoot(abs);
+    if (!target) return null;
+    let best = null;
+    let bestLen = -1;
+    for (const p of projects) {
+      const r = normRoot(p.path);
+      if (r && isUnder(target, r) && r.length > bestLen) { best = p; bestLen = r.length; }
+    }
+    if (!best) return null;
+    return { proj: best, rel: relInProject(best, target) || '' };
+  }
+
+  /**
+   * 实时预览（侧栏直接点文件）是「没有项目上下文」的只读视图 —— 它读的是真实目录，
+   * 跟版本线无关。想在里面改东西，得先把它换到项目预览态：那里才有 pid 和版本，
+   * 保存（/replace、/file）才知道该写哪个项目的哪个文件。
+   * 换不过去（这个文件夹压根没导入）就明说，别让人对着页面点半天没反应。
+   */
+  async function enterProjectPreviewForEdit() {
+    if (current && curVersion) return true;
+    if (!liveNode || liveNode.kind !== 'file' || !liveNode.path) return false;
+    const hit = projectForPath(liveNode.path);
+    if (!hit) {
+      toast('这个文件夹还没导入成项目，先在侧栏把它导入，才能在页面上直接改');
+      return false;
+    }
+    const ok = await previewProjectFile(hit.proj, hit.rel);
+    if (!ok) toast('这个项目还没有版本，没法在预览里改');
+    return ok;
+  }
+
+  async function setMode(m) {
+    if (m === 'view') {
+      if (weOn) stopTextEdit(true);          // 切模式不偷偷写盘：未保存的改动直接丢
+      if (!$('#editDrawer').classList.contains('hidden')) {
+        const closed = await closeEditor(false);
+        if (!closed) { syncModeSwitch(); return; }
+      }
+      syncModeSwitch();
+      return;
+    }
+    if (m === 'wysiwyg') {
+      if (!(await enterProjectPreviewForEdit())) { syncModeSwitch(); return; }
+      await startTextEdit();
+      syncModeSwitch();
+      return;
+    }
+    if (m === 'code') {
+      if (weOn) stopTextEdit(true);
+      // 实时预览里点「源码」也要能改：先把归属算出来，直接开那个项目的这个文件
+      if ((!current || !curVersion) && liveNode && liveNode.kind === 'file' && liveNode.path) {
+        const hit = projectForPath(liveNode.path);
+        if (hit) {
+          await openEditor({ pid: hit.proj.id, ver: '', open: hit.rel, allowNoVersion: true });
+          syncModeSwitch();
+          return;
+        }
+      }
+      await openEditor();
+      syncModeSwitch();
+    }
+  }
+  $$('#modeSwitch [data-mode]').forEach((b) => {
+    b.onclick = () => setMode(b.dataset.mode);
+  });
+
   $('#weSave').onclick = () => { wePost({ type: 'edit-collect' }); };
   $('#weCancel').onclick = async () => {
     const yes = await askConfirm('放弃本次文字修改并恢复原内容？', {
@@ -3681,7 +3931,23 @@
    * @returns {{proj: object, dir: string}|null} dir 是相对项目根的路径，
    *          根目录时为空串（接口那边也认空串）。
    */
-  function newFilePlace() {
+  /** 工作根目录那个「容器项目」：有就用，没有就当场导进来（幂等）。
+   *
+   *  为什么新建要绕着项目走：这个软件的最小单位是「项目 + 版本线」，一份没有
+   *  归属的文件既不会自动收版，也进不了任何时间线。所以「新建落在工作根目录」
+   *  实际是「工作根目录本身也是一条项目」——第一次用时自动登记，之后就一直复用。 */
+  async function ensureWorkspaceProject() {
+    const root = normRoot((settings && settings.derived && settings.derived.inboxDir) || '');
+    if (!root) return null;
+    const hit = () => projects.find((x) => normRoot(x.path) === root) || null;
+    if (hit()) return hit();
+    const d = await postJson('/api/projects', { path: root, name: '工作根目录' });
+    if (d.error) { toast('工作根目录登记失败：' + d.error); return null; }
+    await loadProjects();
+    return hit();
+  }
+
+  async function newFilePlace() {
     const mode = (settings && settings.config && settings.config.newFileDir) || 'current';
     const board = dirBoardState || boardBack;
     const bentry = (board && board.entry) || null;
@@ -3690,6 +3956,15 @@
     // 正在预览一个文件：落点退到它所在的目录（不然文件预览态下新建只剩「项目根」一个选择）
     if (!here && liveNode && liveNode.kind === 'file' && liveNode.path) here = parentDir(liveNode.path);
     here = here ? normRoot(here) : '';
+
+    // 「工作根目录」：产出落在自己的工作目录里，不管此刻站在哪个 agent 项目里。
+    // 光标如果本来就在工作根目录内部，就尊重它（比如刚在工作根里点过 site/）。
+    if (mode === 'workspace') {
+      const wp = await ensureWorkspaceProject();
+      if (!wp) return null;
+      const dir = (here && isUnder(here, normRoot(wp.path))) ? (relInProject(wp, here) || '') : '';
+      return { proj: wp, dir };
+    }
 
     let proj = null;
     // 项目行点开的看板直接带着 projectId，最准，先用它
@@ -3716,7 +3991,7 @@
       const kind = btn.dataset.newfile;
       const k = NEWFILE_KINDS[kind];
       if (!k) return;
-      const place = newFilePlace();
+      const place = await newFilePlace();
       if (!place) return toast('请先选择一个项目');
       const target = place.proj;
       if (!target.path) return toast('这个项目没有工作目录，不能在里面新建文件');
@@ -3768,7 +4043,14 @@
           const yes = await askConfirm(`${rel} 已经存在了，要打开它继续改吗？`, {
             title: '文件已存在', okLabel: '打开它', cancelLabel: '算了',
           });
-          if (yes) await openEditor({ pid: target.id, ver: '', open: rel, allowNoVersion: true });
+          if (yes) {
+            // HTML 也一样：直接看着改，别又把人塞进代码抽屉
+            if (kind === 'html' && await previewProjectFile(target, rel)) {
+              await setMode('wysiwyg');
+              return;
+            }
+            await openEditor({ pid: target.id, ver: '', open: rel, allowNoVersion: true });
+          }
           return;
         }
         return toast(r.error);
@@ -3778,19 +4060,25 @@
       // 顺序反了会先看到一帧「读取中…」：refreshTreeAll 清掉 fsCache 时，那颗
       // 目录已经记在 fsOpen 里，于是行是展开的、内容是空的。
       if (r.abs) {
-        const absDir = parentDir(r.abs);
-        if (absDir) {
-          cursorDir = normRoot(absDir);          // 落点跟着走：左侧那一行会画竖线
-          if (!fsOpen.has(absDir)) openDir(absDir);
-        }
+        cursorDir = normRoot(parentDir(r.abs));  // 落点跟着走：左侧那一行会画竖线
+        await revealInTree(r.abs);               // 逐级展开到它，不然屏幕上一点动静都没有
+      } else {
+        refreshTreeAll();
       }
-      refreshTreeAll();
       toast('已新建 ' + r.path);
       if (kind === 'sqlite') return;
 
       // 建完**当场把这份文件打开**。原来只在「正在预览这个项目」时才跳编辑器，
       // 站在文件夹看板里新建就只弹一句「已新建」——文件是空了，内容往哪写没人说，
       // 等于让人自己去翻。现在抽屉认「项目」而不是「当前预览」，在哪儿新建都能写。
+      // HTML 新建完**直接看**，不进代码抽屉：
+      //   先在项目预览里把这个具体文件打开（入口若是 index.html，不这么做根本看不见它），
+      //   再切到「所见即所得」——点页面上的字就能改，保存写回工作目录。
+      // 预览不出来（项目连一版都还没有）才退回源码抽屉，至少能写。
+      if (kind === 'html') {
+        const shown = await previewProjectFile(target, r.path);
+        if (shown) return setMode('wysiwyg');
+      }
       await openEditor({ pid: target.id, ver: '', open: r.path, allowNoVersion: true });
     };
   });
@@ -8035,13 +8323,17 @@
               id: 'newFileDir', type: 'select', name: '新建文件默认位置',
               desc: '侧栏顶部三个「新建」按钮（HTML / Markdown / SQLite）建在哪里。'
                 + '「当前所在的文件夹」= 左侧最后点过的那个文件夹，点行和点展开箭头都算，空文件夹也算；'
-                + '「项目根目录」= 永远建在项目最外层，不看此刻站在哪儿。'
+                + '「项目根目录」= 永远建在项目最外层，不看此刻站在哪儿；'
+                + '「工作根目录」= 建在你自己的产出目录（设置 → 文件夹 里那个），'
+                + '不管此刻预览的是哪个 agent 项目——第一次用时它会自动登记成一个项目，好进版本线。'
                 + '不论选哪个，创建时都能把路径写进文件名临时改到子文件夹，例如 js/app.html。',
               options: [
                 { v: 'current', l: '当前所在的文件夹' },
                 { v: 'root', l: '项目根目录' },
+                { v: 'workspace', l: '工作根目录' },
               ],
-              get: () => (settings.config.newFileDir === 'root' ? 'root' : 'current'),
+              get: () => (['root', 'workspace'].includes(settings.config.newFileDir)
+                ? settings.config.newFileDir : 'current'),
               set: (v) => saveConfig({ newFileDir: v }),
             },
             {
@@ -8093,11 +8385,15 @@
         {
           title: '文件夹', rows: [
             {
-              id: 'inboxDir', type: 'path', name: '收件箱位置',
-              desc: '把 html 文件或整个项目文件夹拖进窗口，会复制一份到这里，自动导入成一条版本线。原文件保持不动。',
+              id: 'inboxDir', type: 'path', name: '工作根目录',
+              desc: '新建文件默认落在这里，各类记录（项目档案 memory.md / daily.md）收在下面的「记录」里。'
+                + '导入、拖进来的文件夹只登记路径、直接读原文件，不复制一份进去（像 Obsidian 打开 vault）。',
               get: () => settings.derived.inboxDir,
               set: (v) => saveConfig({ inboxDir: v }),
-              actions: [{ label: '打开', fn: () => openSys(settings.derived.inboxDir) }],
+              actions: [
+                { label: '打开', fn: () => openSys(settings.derived.inboxDir) },
+                { label: '记录', fn: () => openSys(settings.derived.recordsDir || (settings.derived.inboxDir + '/记录')) },
+              ],
             },
             {
               id: 'exportDir', type: 'path', name: '导出目录',

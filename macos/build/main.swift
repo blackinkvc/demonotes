@@ -165,6 +165,59 @@ func isLocalHost(_ host: String?) -> Bool {
   return h == "127.0.0.1" || h == "localhost" || h == "::1"
 }
 
+// ---------------------------------------------------------------- 拖入文件
+//
+// 为什么非要在这一层拦：WKWebView 里的 JS 拿不到拖入项的**真实路径**（浏览器
+// 安全策略，改不了），只能把文件字节读出来再 POST 给 node 写一份 —— 那就是
+// 「导入 = 复制」。桌面版完全没这个必要：拖拽 pasteboard 里本来就躺着 file:// URL。
+//
+// 拦到之后外壳**不读盘、不搬文件**，只把路径报给页面（window.dnDropPaths），
+// 由 node 决定「文件夹原地登记」还是「单文件复制」。外壳的职责边界没有变。
+final class DropWebView: WKWebView {
+  var onFileDrop: (([String]) -> Void)?
+
+  override init(frame: NSRect, configuration: WKWebViewConfiguration) {
+    super.init(frame: frame, configuration: configuration)
+    registerForDraggedTypes([.fileURL])
+  }
+
+  required init?(coder: NSCoder) {
+    super.init(coder: coder)
+    registerForDraggedTypes([.fileURL])
+  }
+
+  /// 拖进来的本地文件路径。没有 file URL（页面内拖行、拖一段文字）就返回空 ——
+  /// 那种必须原样交回 WKWebView，否则页面自己的拖拽会失灵。
+  private func filePaths(_ sender: NSDraggingInfo) -> [String] {
+    let pb = sender.draggingPasteboard
+    let opts: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+    guard let urls = pb.readObjects(forClasses: [NSURL.self], options: opts) as? [URL] else { return [] }
+    return urls.filter { $0.isFileURL }.map { $0.path }
+  }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    let p = filePaths(sender)
+    return p.isEmpty ? super.draggingEntered(sender) : .copy
+  }
+
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    let p = filePaths(sender)
+    return p.isEmpty ? super.draggingUpdated(sender) : .copy
+  }
+
+  override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let p = filePaths(sender)
+    return p.isEmpty ? super.prepareForDragOperation(sender) : true
+  }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let p = filePaths(sender)
+    if p.isEmpty { return super.performDragOperation(sender) }
+    onFileDrop?(p)
+    return true
+  }
+}
+
 // ---------------------------------------------------------------- 剪贴板
 
 /// WKWebView 里的 navigator.clipboard.writeText 有时会因为「不是真实手势」被拒，
@@ -638,7 +691,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     tb.app = self
     cfg.userContentController.add(tb, name: "demonotesTheme")
 
-    webView = WKWebView(frame: rect, configuration: cfg)
+    webView = DropWebView(frame: rect, configuration: cfg)
+    // 拖进来的文件夹/文件：把真实路径报给页面，页面走「原地登记」的导入。
+    // 报完就撒手——收不收、收成什么样，全在 node 和设置里说了算。
+    (webView as? DropWebView)?.onFileDrop = { [weak self] paths in
+      guard let self = self, let wv = self.webView, !paths.isEmpty else { return }
+      let js = "window.dnDropPaths && window.dnDropPaths(" + jsonLiteral(paths) + ")"
+      wv.evaluateJavaScript(js, completionHandler: nil)
+    }
     webView.autoresizingMask = [.width, .height]
     webView.navigationDelegate = self
     webView.uiDelegate = self

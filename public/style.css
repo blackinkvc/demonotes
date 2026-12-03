@@ -293,6 +293,25 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
    贴在一起会让人以为是同一组按钮。（窄屏由 .crumb 自己省略，这组不缩。） */
 .tpl-switch{flex:none;margin-right:4px}
 
+/* 「查看 / 所见即所得 / 源码」：三种看法只能亮一个。
+   文案比视角切换长（所见即所得五个字），紧挨着右边一排按钮，给它单独一点间距。 */
+.mode-switch{flex:none;margin-right:2px}
+.mode-switch button{padding:4px 8px}
+
+/* 窗口窄的时候先让「桌面/平板/手机」退场。
+   它管的是「画成多宽」，偶尔才用；而「查看/所见即所得/源码」是每次改东西都要碰的。
+   两个分段控件并排挤在一起时，先被截断的偏偏是后者（文案长），所以宁可直接收掉前者。 */
+@media (max-width: 1180px){
+  #vpSwitch{display:none}
+}
+
+/* 新建 / 定位之后闪一下。只滚动不提示，人还是不知道刚才是哪一行。 */
+.tree-node.flash>.trow{animation:treeflash 1.1s ease-out}
+@keyframes treeflash{
+  0%,35%{background:rgba(94,224,138,.22)}
+  100%{background:transparent}
+}
+
 .stage{flex:1;display:flex;min-height:0;position:relative}
 .empty{margin:auto;text-align:center;color:var(--fg3);line-height:2;font-size:13px}
 

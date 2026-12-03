@@ -3767,7 +3767,38 @@ async function handleApi(req, res, u) {
         if (!before.trim()) { failures.push({ before, reason: '空文本' }); continue; }
         if (before === after) continue;
 
-        // 源码里可能是「原字」也可能是「转义过的字」，两种都找一个；
+        // 先按**整个元素**找：`<h1>第一页</h1>`。
+        //
+        // 只按文字找是不够的 —— 新建的页面里「第一页」既是 <title> 又是 <h1>，
+        // 出现两次就判不出来，界面报「没法确定改哪一处」，看着就像所见即所得坏了。
+        // 页面那边会带上 el.tagName，这里按标签把它圈住；圈出来正好一处才敢改。
+        const tag = String((it && it.tag) || '').toLowerCase();
+        if (/^[a-z][a-z0-9-]*$/.test(tag)) {
+          const open = new RegExp('<' + tag + '(\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'gi');
+          const hits = [];
+          let m;
+          while ((m = open.exec(src)) !== null) {
+            const inner = m[2];
+            if (inner === before || inner === esc(before)) hits.push(m);
+            if (hits.length > 1) break;
+          }
+          if (hits.length === 1) {
+            const m0 = hits[0];
+            const nextInner = m0[2] === before ? after : esc(after);
+            // 内层文本紧跟在开始标签的 `>` 后面（正则保证），所以先切开头标签，
+            // 再整段换掉内层 —— 比按字符串 indexOf 找一个可能重复的片段可靠。
+            const headEnd = m0[0].indexOf('>') + 1;
+            const replaced = m0[0].slice(0, headEnd) + nextInner + m0[0].slice(headEnd + m0[2].length);
+            src = src.slice(0, m0.index) + replaced + src.slice(m0.index + m0[0].length);
+            continue;
+          }
+          if (hits.length > 1) {
+            failures.push({ before, reason: `页面上有 ${hits.length} 个 <${tag}> 都是这段文字，没法确定改哪一个` });
+            continue;
+          }
+        }
+
+        // 退路：按纯文字找。源码里可能是「原字」也可能是「转义过的字」，两种都找；
         // 只有**总共正好出现一次**才敢改。
         const rawHits = countOf(src, before);
         const escHits = before === esc(before) ? 0 : countOf(src, esc(before));
@@ -4203,6 +4234,7 @@ async function handleApi(req, res, u) {
       stats: libraryStats(),
       derived: {
         inboxDir: store.inboxDir(),
+        recordsDir: store.recordsRoot(),
         exportDir: store.exportDir(),
         defaultInboxDir: store.DEFAULT_INBOX_DIR,
         defaultExportDir: store.defaultExportDir(),
@@ -4264,7 +4296,9 @@ async function handleApi(req, res, u) {
     if (b.rememberTree !== undefined) patch.rememberTree = !!b.rememberTree;
     // 新建文件落在哪：「current」跟着左侧选中的文件夹（默认），「root」永远项目根。
     // 只认这两个值——配置里被手改成别的，前端会落回 current，两边口径必须一致。
-    if (b.newFileDir !== undefined) patch.newFileDir = b.newFileDir === 'root' ? 'root' : 'current';
+    if (b.newFileDir !== undefined) {
+      patch.newFileDir = ['root', 'workspace'].includes(b.newFileDir) ? b.newFileDir : 'current';
+    }
     // 「只从侧栏隐藏」的路径清单。空数组 = 全部恢复显示。
     if (Array.isArray(b.hiddenPaths)) {
       patch.hiddenPaths = b.hiddenPaths
@@ -4489,8 +4523,17 @@ async function handleApi(req, res, u) {
         monthScanCache.clear();
         folderCache.clear();
       }
-      // 收件箱换个地方：立刻把新目录建出来，省得用户自己去 mkdir
-      if (patch.inboxDir) store.ensureInbox();
+      // 工作根目录换个地方：立刻把新目录建出来，省得用户自己去 mkdir；
+      // 记录（项目档案）跟着搬，否则用户会以为「换了位置，记录全丢了」。
+      if (patch.inboxDir) {
+        const oldRoot = store.recordsRoot();
+        store.ensureInbox();
+        store.syncDocsRoot();
+        try {
+          const n = store.migrateDocRoots([oldRoot]);
+          if (n) console.log(`  [记录搬家] ${n} 个文件 -> ${store.recordsRoot()}`);
+        } catch (_) {}
+      }
       return json(res, 200, { ok: true, config: next });
     } catch (e) {
       return json(res, 400, { error: e.message });
@@ -5022,6 +5065,71 @@ async function handleApi(req, res, u) {
     }
   }
 
+  // -------------------------------------------------- 按路径导入（桌面版拖入）
+  //
+  // 网页里拿不到拖入项的原始路径（浏览器的安全策略），只能把字节读出来再写一份，
+  // 于是就有了「复制到收件箱」这套妥协。桌面外壳能直接拿到 file:// 路径
+  //（见 macos/build/main.swift 的 DropWebView），所以走这条接口：
+  // **文件夹只登记路径，原地读你磁盘上的原文件**——像 Obsidian 打开一个 vault，
+  // 一个字节都不复制，项目里的东西还是你原来那份。
+  //
+  // 单独一个文件没法「原地」引用（项目的最小单位是文件夹），只有这种才退回复制：
+  // 落到 <工作根目录>/<文件名>/ 里，和「新建文件」的默认落点保持一致。
+  if (rest[0] === 'import' && method === 'POST' && rest[1] === 'paths') {
+    const b = await body(req);
+    const list = Array.isArray(b.paths) ? b.paths.filter((x) => typeof x === 'string' && x.trim()) : [];
+    if (!list.length) return json(res, 400, { error: '缺少 paths' });
+
+    const out = { imported: [], copied: [], failed: [] };
+    for (const raw of list.slice(0, 40)) {
+      let abs;
+      try { abs = path.resolve(raw); } catch (_) { out.failed.push({ path: raw, error: '路径无效' }); continue; }
+      let st = null;
+      try { st = fs.statSync(abs); } catch (_) { st = null; }
+      if (!st) { out.failed.push({ path: abs, error: '路径不存在（可能已经被移走或删掉了）' }); continue; }
+
+      let rootDir = abs;
+      let copied = false;
+      if (!st.isDirectory()) {
+        // 单文件：复制到 <工作根目录>/<主名>/，再按文件夹导入（不然没有目录可挂）
+        const stem = path.basename(abs).replace(/\.[^.]+$/, '') || 'imported';
+        let dir = path.join(store.inboxDir(), stem);
+        for (let i = 2; i < 999 && fs.existsSync(dir); i++) dir = path.join(store.inboxDir(), `${stem} (${i})`);
+        try {
+          fs.mkdirSync(dir, { recursive: true });
+          fs.copyFileSync(abs, path.join(dir, path.basename(abs)));
+        } catch (e) {
+          out.failed.push({ path: abs, error: '复制失败: ' + e.message });
+          continue;
+        }
+        rootDir = dir;
+        copied = true;
+      }
+
+      try {
+        const p = store.addProject({ name: '', rootPath: rootDir, group: copied ? store.inboxDir() : null });
+        // 自动收版关着就不挂监听（懒注册策略，见 ensureWatchers）
+        if (store.readConfig().autoSnapshot !== false) watcher.watch(p);
+        // 和 /api/projects 走同一本账：导入是这个项目的时间零点
+        journalImport(p, { group: copied ? store.inboxDir() : '' });
+        let snapshot = null;
+        try {
+          snapshot = takeSnapshot(p.id, { note: copied ? '拖入文件' : '拖入（原地）', source: 'import' });
+        } catch (_) {}
+        (copied ? out.copied : out.imported).push({ project: p, snapshot, path: rootDir });
+        broadcast('import', { projectId: p.id, name: p.name });
+      } catch (e) {
+        out.failed.push({ path: abs, error: e.message });
+      }
+    }
+    const first = out.imported[0] || out.copied[0] || null;
+    return json(res, 200, {
+      ...out,
+      project: first ? first.project : null,
+      snapshot: first ? first.snapshot : null,
+    });
+  }
+
   // -------------------------------------------------- 发布
   //
   // 写文件的落点也走一道闸：只允许写进「导出目录」（设置里可改）。
@@ -5405,6 +5513,13 @@ function migrateAllDocs() {
   if (moved) console.log(`  项目档案已搬到数据目录：${moved} 个文件（放回项目文件夹只会让主目录变乱）`);
 }
 migrateAllDocs();
+
+// 档案根从 `<数据目录>/docs` 搬到 `<工作根目录>/记录`。这里补上「旧位置 → 新位置」
+// 的搬家，否则升级之后会看着像「纪录全没了」——文件还在，只是还在老地方。
+try {
+  const n = store.migrateDocRoots([store.LEGACY_DOCS_DIR]);
+  if (n) console.log(`  项目档案已搬进工作根目录：${n} 个文件 -> ${store.recordsRoot()}`);
+} catch (_) { /* 搬不动不影响启动 */ }
 
 // 启动清扫：把上次没收完的残缺版本目录（没有 manifest 的 vN）挪出版本线。
 // 不扫的话侧栏会挂着一个点开什么都没有的版本，看起来像「文件没收到」的灵异 bug。
