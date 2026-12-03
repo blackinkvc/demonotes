@@ -168,14 +168,14 @@
           <button data-vp="tablet">平板</button>
           <button data-vp="mobile">手机</button>
         </div>
-        <!-- 一个文件三种看法：查看 / 所见即所得 / 源码。
+        <!-- 一个文件三种看法：查看 / 编辑 / 源码。
              以前是两个各自为政的按钮（「编辑源码」开抽屉、「编辑文本」挂浮条），
              互相不知道对方开着没有，人也看不出「我现在到底在哪个模式」。
              现在并成一个分段开关：永远只有一个亮着，切换时自动收掉对方。
-             「所见即所得」= 在页面上直接点字改，保存写回工作目录里的源文件。 -->
+             「编辑」= 在页面上直接点字改，保存写回工作目录里的源文件。 -->
         <div class="viewport-switch mode-switch" id="modeSwitch" role="group" aria-label="编辑模式">
           <button data-mode="view" class="on" title="只看不改">查看</button>
-          <button data-mode="wysiwyg" title="在页面上直接改文字，保存写回源文件">所见即所得</button>
+          <button data-mode="wysiwyg" title="在页面上直接改文字，保存写回源文件">编辑</button>
           <button data-mode="code" title="改源码（打开代码抽屉）">源码</button>
         </div>
         <button id="pickBtn" class="ghost">点选元素</button>
