@@ -5160,7 +5160,12 @@ async function handleApi(req, res, u) {
     if (!tpl) return json(res, 400, { error: '没有这个模板：' + tplId });
 
     let name = String(b.name || '').trim().replace(/\s+/g, ' ');
-    if (!name) name = '未命名页面';
+    // 兜底跟前端一致：默认就叫今天（2026-12-03），不叫「未命名页面」——
+    // 十几个「未命名页面」躺在树里，比日期难认多了。
+    if (!name) {
+      const d = new Date();
+      name = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
     if (name.length > 60) return json(res, 400, { error: '项目名太长了（60 字以内）' });
     // 目录名里不能出现分隔符，也不能是 . / ..（会指到父目录去）
     if (/[\/\\:\0]/.test(name) || name === '.' || name === '..') {

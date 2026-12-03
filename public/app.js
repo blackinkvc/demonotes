@@ -3961,7 +3961,11 @@
     renderTplBox();
   }
 
-  /** 「未命名页面」「未命名页面 2」…挑一个没被占的，省得第一个人就撞名。 */
+  /**
+   * 默认项目名就是今天：`2026-12-03`。
+   * 一天里建第二个就往后排 `2026-12-03 2` —— 日期当名字最省心，
+   * 人不用先想标题才敢点「创建」，事后 rename 也不心疼。
+   */
   function freeUntitled() {
     const root = normRoot((settings && settings.derived && settings.derived.inboxDir) || '');
     const used = new Set();
@@ -3969,9 +3973,11 @@
       const g = p.group ? normRoot(p.group) : '';
       if (!root || g === root) used.add(p.name);
     }
-    if (!used.has('未命名页面')) return '未命名页面';
-    for (let i = 2; i < 500; i++) if (!used.has('未命名页面 ' + i)) return '未命名页面 ' + i;
-    return '未命名页面 ' + Date.now();
+    const d = new Date();
+    const base = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (!used.has(base)) return base;
+    for (let i = 2; i < 500; i++) if (!used.has(base + ' ' + i)) return base + ' ' + i;
+    return base + ' ' + Date.now();
   }
 
   /** 在左树里把这个项目那一行滚出来（工作区节点可能正收着）。 */
