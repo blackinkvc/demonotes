@@ -391,6 +391,18 @@
     return true;
   }
 
+  /**
+   * 只管界面本身的设置（强调色这种）：存了、重画界面，但**不重载预览**。
+   * saveConfig 每次都会 reloadPreview —— 改颜色时会连着试好几个色，
+   * 每挑一次预览就重来一遍，滚动位置也回顶，看着像页面在抽风。
+   */
+  async function saveConfigUi(patch) {
+    const d = await api('/api/config', { method: 'PUT', headers: JSON_HEAD, body: JSON.stringify(patch) });
+    if (d.error) { toast('保存失败：' + d.error); return false; }
+    await loadSettings();
+    return true;
+  }
+
   async function loadSettings() {
     settings = await api('/api/config');
     if (!themesCache || !themesCache.length) {
@@ -438,6 +450,19 @@
     // 内容区画布：深色主题用它那档更深的底色（#0e0f10），浅色主题必须跟着 --bg 走。
     // 不然 `.main` 一直是近黑色，而文字色换成了深棕，整片正文对比度 1.1:1 —— 看着像没内容。
     root.style.setProperty('--canvas', v ? (v.canvas || v.bg || '#0e0f10') : '#0e0f10');
+    // 强调色：设置里挑了就盖过风格自带那个；没挑（空串）就让主题的值留着。
+    // 强调色上面的字色（--onacc）必须跟着算——不然挑了浅黄，按钮上还是原来的浅字，
+    // 直接读不出来。亮度阈值取 0.55，浅底黑字、深底白字。
+    const ac = (ap.accent || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(ac)) {
+      root.style.setProperty('--acc', ac);
+      root.style.setProperty('--onacc', readableOn(ac));
+      // 文字色另算一份「能读的」：色块用原色，字用推过亮度的同色
+      const bgNow = getComputedStyle(root).getPropertyValue('--bg').trim() || '#141516';
+      root.style.setProperty('--acct', readableAccent(ac, bgNow));
+    } else {
+      root.style.removeProperty('--acct');
+    }
     // 标题栏跟顶栏同色：把顶栏底色报给 macOS 外壳（原生侧写 window.backgroundColor）。
     // 只有装好的应用里有这个桥，网页版静默跳过；报的是 --bg2，因为贴着标题栏的
     // 面包屑条和侧栏头用的都是它。
@@ -448,6 +473,44 @@
         window.webkit.messageHandlers.demonotesTheme.postMessage(bg2);
       }
     } catch (_) { /* 没有外壳就不报，网页版本来就没有标题栏 */ }
+  }
+
+  /** 颜色工具：WCAG 相对亮度、对比度、线性混色。只服务强调色的可读性判断。 */
+  function _srgbLum(hex) {
+    const h = String(hex).replace('#', '');
+    const f = (i) => {
+      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(0) + 0.7152 * f(2) + 0.0722 * f(4);
+  }
+  function _contrast(a, b) {
+    const la = _srgbLum(a), lb = _srgbLum(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function _mixHex(a, b, t) {
+    const p = (h) => [1, 3, 5].map((i) => parseInt(String(h).replace('#', '').slice(i - 1, i + 1), 16));
+    const [x, y] = [p(a), p(b)];
+    return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  }
+  /** 强调色上面该写黑字还是白字 */
+  function readableOn(hex) {
+    return _srgbLum(hex) > 0.35 ? '#14171a' : '#ffffff';
+  }
+  /**
+   * 文字用的强调色。用户挑的颜色如果跟界面底色贴太近（浅黄配米色底、深蓝配深色底），
+   * 原样当文字色会读不出来，所以往黑/白方向推，直到对比度够 3.5:1。
+   * **只影响「色字」**：填充块、描边、进度条仍用原色——那些是色块本身，靠面积就分辨得出。
+   * 没设自定义色时这个变量不存在，CSS 里 `var(--acct,var(--acc))` 直接回落到主题色。
+   */
+  function readableAccent(ac, bg) {
+    if (_contrast(ac, bg) >= 3.5) return ac;
+    const tgt = _srgbLum(bg) > 0.32 ? '#000000' : '#ffffff';
+    for (let t = 0.12; t <= 1.0001; t += 0.12) {
+      const m = _mixHex(ac, tgt, t);
+      if (_contrast(m, bg) >= 3.5) return m;
+    }
+    return _mixHex(ac, tgt, 1);
   }
 
   /** 预览该用哪套：'ui' 跟随界面 / 'own' 保持源文件 / 具体 id = 单独指定 */
@@ -8861,7 +8924,7 @@
       id: 'appearance', name: '外观',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3a9 9 0 1 0 0 18h.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h5a4 4 0 0 0 0-8h-.5"/><circle cx="7.5" cy="10" r="1.1" fill="currentColor"/><circle cx="10.5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="15" cy="8" r="1.1" fill="currentColor"/></svg>',
       lead: '一套风格贯穿三处：软件界面自己、软件里的预览、以及导出去的页面。默认都跟随界面，想不一样就单独指定。',
-      reset: async () => { await saveConfig({ appearance: { ui: 'dark', preview: 'ui', export: 'ui', previewHtml: 'own' } }); applyUiTheme(); },
+      reset: async () => { await saveConfig({ appearance: { ui: 'dark', preview: 'ui', export: 'ui', previewHtml: 'own', accent: '' } }); applyUiTheme(); },
       groups: [
         {
           title: '界面', rows: [
@@ -8871,6 +8934,14 @@
               options: () => (themesCache || []).map((t) => ({ v: t.id, l: t.name })),
               get: () => ((settings && settings.appearance) ? settings.appearance : {}).ui || 'dark',
               set: async (v) => { await saveConfig({ appearance: { ui: v } }); applyUiTheme(); },
+            },
+            {
+              id: 'uiAccent', type: 'swatches', name: '强调色',
+              desc: '按钮、选中项、进度这些地方用的那一个颜色。默认**跟随界面风格**；挑一个就固定住，换风格也不变。',
+              presets: ['#5ee08a', '#6aa8ff', '#34d3c8', '#b48cff', '#ffa93c', '#ff5a3c', '#ff7ab0', '#e8d44d'],
+              get: () => ((settings && settings.appearance) ? settings.appearance.accent : '') || '',
+              // 只改界面，不走 saveConfig：那个会顺手重载预览，试色时页面一直闪
+              set: (v) => saveConfigUi({ appearance: { accent: v } }),
             },
           ],
         },
@@ -9771,6 +9842,19 @@
         + `<button class="mini" data-act="pick">浏览</button>`;
     } else if (r.type === 'text') {
       ctl = `<input type="text" data-act="txt" value="${escapeHtml(v)}" spellcheck="false">`;
+    } else if (r.type === 'swatches') {
+      // 一排色块 + 一个自选。第一个是「跟随界面风格」（空值），点了就把自定义色清掉。
+      const cur = String(v || '').toLowerCase();
+      const ps = (r.presets || []).map((c) => String(c).toLowerCase());
+      const custom = !!cur && !ps.includes(cur);
+      ctl = '<div class="sws" data-act="sws">'
+        + `<button class="sw-dot auto${cur ? '' : ' on'}" data-v="" title="跟随界面风格" aria-label="跟随界面风格"></button>`
+        + ps.map((c) => `<button class="sw-dot${c === cur ? ' on' : ''}" data-v="${c}"`
+          + ` style="--c:${c}" title="${c}" aria-label="${c}"></button>`).join('')
+        + `<label class="sw-dot pick${custom ? ' on' : ''}"${custom ? ` style="--c:${escapeHtml(cur)}"` : ''}`
+        + ' title="自己挑一个颜色">'
+        + `<input type="color" data-act="swc" value="${escapeHtml(cur || '#5ee08a')}" aria-label="自定义强调色"></label>`
+        + '</div>';
     } else if (r.type === 'action') {
       ctl = '';   // 只有右边的按钮，没有输入控件
     } else {
@@ -9817,6 +9901,17 @@
 
       const sel = el.querySelector('[data-act="sel"]');
       if (sel) sel.onchange = async () => { await r.set(sel.value); renderSettings(); };
+
+      // 色板：点色块存色，点「自选」开系统取色器。取色器用 change 不用 input ——
+      // input 是拖动过程中每一帧都触发，等于一路写盘、一路重画设置页。
+      const sws = el.querySelector('[data-act="sws"]');
+      if (sws) {
+        sws.querySelectorAll('.sw-dot[data-v]').forEach((b) => {
+          b.onclick = async () => { await r.set(b.dataset.v); renderSettings(); };
+        });
+        const c = sws.querySelector('[data-act="swc"]');
+        if (c) c.onchange = async () => { const ok = await r.set(c.value); if (ok !== false) renderSettings(); };
+      }
 
       const num = el.querySelector('[data-act="num"]');
       if (num) {

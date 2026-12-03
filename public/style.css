@@ -53,7 +53,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 }
 .rail-btn svg{width:18px;height:18px;stroke-linecap:round;stroke-linejoin:round}
 .rail-btn:hover{background:var(--bg3);color:var(--fg)}
-.rail-btn.on{background:var(--bg4);color:var(--acc)}
+.rail-btn.on{background:var(--bg4);color:var(--acct,var(--acc))}
 .rail-bot{
   display:flex;flex-direction:column;align-items:center;gap:4px;
   padding:6px 0 2px;margin-top:4px;border-top:1px solid var(--line);
@@ -67,7 +67,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
   padding:6px;overflow:hidden;
 }
 .start-menu.hidden{display:none !important}
-.sm-head{padding:6px 10px 8px;font-size:11px;font-weight:700;color:var(--acc);letter-spacing:.04em;border-bottom:1px solid var(--line);margin-bottom:4px}
+.sm-head{padding:6px 10px 8px;font-size:11px;font-weight:700;color:var(--acct,var(--acc));letter-spacing:.04em;border-bottom:1px solid var(--line);margin-bottom:4px}
 .sm-item{width:100%;background:transparent;border:0;border-radius:6px;padding:7px 10px;color:var(--fg);font-size:12.5px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px}
 .sm-item:hover{background:var(--bg3)}
 .sm-item::before{content:"";display:inline-block;width:14px;height:14px;opacity:.75;background:currentColor;mask-size:contain;mask-repeat:no-repeat;mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center}
@@ -122,7 +122,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 }
 .trow:hover{background:var(--bg3)}
 .tree-node.proj>.trow{font-weight:600}
-.tree-node.on>.trow{background:#25301f;border-left-color:var(--acc)}
+.tree-node.on>.trow{background:#25301f;background:color-mix(in srgb, var(--acc) 18%, var(--bg2));border-left-color:var(--acc)}
 /* 选中行是固定的深绿底，字色若还跟主题走，浅色主题下就是黑字压黑底（用户报的：
    选中「14-发动机核心件」后名字和图标全看不见）。目录行另有浅色选中底（.dir.on），
    用 :not(.dir) 排除，那边继续用深字。 */
@@ -134,7 +134,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .tree-node.on:not(.dir)>.trow .tdel{color:rgba(241,239,228,.55)}
 .caret{width:11px;flex:none;color:var(--fg3);font-size:9px;text-align:center;user-select:none}
 .ticon{width:13px;flex:none;color:var(--fg3);font-size:10px;text-align:center}
-.tree-node.proj>.trow .ticon{color:var(--acc)}
+.tree-node.proj>.trow .ticon{color:var(--acct,var(--acc))}
 .tname{
   flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;
 }
@@ -179,7 +179,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 /* 有内容（能打开）的文件夹：图标亮一点、名字正常色，和纯容器区分开 */
 .tree-node.dir.viewable>.trow .ticon{color:var(--fg2);font-size:10px}
 .tree-node.dir.viewable>.trow .tname{color:var(--fg)}
-.tree-node.dir.viewable.on>.trow{background:#25301f;border-left-color:var(--acc)}
+.tree-node.dir.viewable.on>.trow{background:#25301f;background:color-mix(in srgb, var(--acc) 18%, var(--bg2));border-left-color:var(--acc)}
 /* viewable 目录选中时同样落在这块深绿底上（上面 :not(.dir) 的浅色字规则管不到它），
    不补这条就是深字压深底，整个名字被黑条吃掉 */
 .tree-node.dir.viewable.on>.trow .tname,
@@ -284,9 +284,18 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .crumbbar > button{flex:none}
 /* 视角切换是一组整装的分段按钮：没有 flex:none 时窗口一窄整组被压瘪，
    「桌面」会竖排成 桌/面 两个字（build 71 实测）。 */
+/* 三档预览宽度合成一个格子的宽度（约 77px）：图标 13px + 左右各 6px 内边距。
+   用图标不用文字，是因为「桌面 / 平板 / 手机」三个词要 160px，顶栏挤不下别的；
+   图标还留在原地、一次点击直达，比「一个按钮循环切换」少一半操作。 */
 .viewport-switch{flex:none;display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.viewport-switch button{background:var(--bg3);color:var(--fg2);border:0;border-radius:0;padding:4px 10px;font-size:11.5px;white-space:nowrap}
-.viewport-switch button.on{background:var(--acc);color:#0f1a12;font-weight:600}
+.viewport-switch button{
+  background:var(--bg3);color:var(--fg2);border:0;border-radius:0;padding:4px 6px;
+  display:inline-flex;align-items:center;justify-content:center;line-height:0;
+}
+.viewport-switch button svg{width:13px;height:13px;display:block}
+.viewport-switch button:hover{background:var(--bg4);color:var(--fg)}
+.viewport-switch button.on{background:var(--acc);color:var(--onacc,#0f1a12)}
+.viewport-switch button.on:hover{background:var(--acc);color:var(--onacc,#0f1a12)}
 
 /* 中台顶栏的模板开关，复用上面「视角切换」那套分段选择的样子。
    右边多让出一点空：它管的是「换一种画法」，紧挨着的「刷新」管的是「重拉一次数据」，
@@ -298,31 +307,29 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
    紧挨着会让人当成同一组，所以给它单独一点间距。 */
 .mode-switch{flex:none;margin-right:2px}
 .mode-switch button{padding:4px 8px}
-/* 「查看 / 编辑 / 源码」的选中态：**描边 + 同色字**，不填实心。
-   它左边紧挨着「桌面 / 平板 / 手机」，那组是实心 --acc。两组要是都填实心，
-   一排里两块同色块并排，根本看不出这是两个各自独立的开关。
-   描边一样能说明「现在用的是这个」，但不会跟左边抢。
-   （按钮上其实没有 ghost 类，之前按 .ghost.on 写的规则一条都没命中，
-   选中态一直是继承 .viewport-switch button.on 的实心，这里按真实选择器改。） */
+/* 「查看 / 编辑 / 源码」的选中态：**实心填充**，和左边那组图标保持一致。
+   原先是「半透明底 + 同色描边 + 同色字」，一圈套在两个字上，
+   在一排按钮里像个浮起来的框；配上自定义强调色（尤其浅色主题）字也偏淡。
+   现在两组都用 --acc 实心：左边是图标、右边是文字，形状本来就分得开，
+   不会因为「两块同色」混成一组。 */
 .mode-switch button.on{
-  background:rgba(94,224,138,.14);
-  background:color-mix(in srgb, var(--acc) 15%, transparent);
-  color:var(--acc);
+  background:var(--acc);
+  color:var(--onacc,#0f1a12);
   font-weight:600;
-  box-shadow:inset 0 0 0 1.5px var(--acc);
 }
 
 /* 窗口窄的时候先让「桌面/平板/手机」退场。
    它管的是「画成多宽」，偶尔才用；而「查看/编辑/源码」是每次改东西都要碰的。
-   两个分段控件并排挤在一起时，先被截断的偏偏是后者（靠右），所以宁可直接收掉前者。 */
-@media (max-width: 1180px){
+   断点从 1180 收到 980：这组换成图标后只占 77px（原来三个汉字要 160px），
+   1180 就把它收掉纯属浪费——那个宽度下顶栏完全放得下。 */
+@media (max-width: 980px){
   #vpSwitch{display:none}
 }
 
 /* 新建 / 定位之后闪一下。只滚动不提示，人还是不知道刚才是哪一行。 */
 .tree-node.flash>.trow{animation:treeflash 1.1s ease-out}
 @keyframes treeflash{
-  0%,35%{background:rgba(94,224,138,.22)}
+  0%,35%{background:rgba(94,224,138,.22);background:color-mix(in srgb, var(--acc) 22%, transparent)}
   100%{background:transparent}
 }
 
@@ -375,7 +382,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
   border:1px solid var(--bg3);border-radius:8px;background:var(--bg2);cursor:pointer;
 }
 .db-row:hover{border-color:var(--acc);background:var(--bg3)}
-.db-icon{flex:none;width:14px;text-align:center;color:var(--acc);font-size:11px}
+.db-icon{flex:none;width:14px;text-align:center;color:var(--acct,var(--acc));font-size:11px}
 .db-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .db-name{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .db-meta{font-size:11px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -383,7 +390,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
   flex:none;font-size:10.5px;color:var(--fg2);border:1px solid var(--bg4);
   border-radius:999px;padding:1px 7px;background:var(--bg3);
 }
-.db-badge.self{color:var(--acc);border-color:var(--acc)}
+.db-badge.self{color:var(--acct,var(--acc));border-color:var(--acc)}
 .db-badge.dir{color:var(--fg2)}
 .db-badge.pic{color:#3fa7a0;border-color:#3fa7a0}
 .db-badge.file.k-html{color:var(--blue)}
@@ -392,13 +399,17 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .empty span{font-size:11.5px}
 .empty-act{margin-top:14px}
 .frames{flex:1;display:flex;min-width:0}
-.frame-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-width:0}
+/* 预览画布：贴着工具栏铺满，不再垫白边 + 投影。
+   以前是 12px 留白 + 0 6px 30px 的阴影，看着像一张纸浮在桌面上 ——
+   编辑时最显眼的东西是那圈阴影和缝，不是页面本身。现在改成「窗口嵌在面板里」：
+   去掉间隙和投影，只留 1px 描边交代边界（平板/手机档两侧露出底色时用得上）。 */
+.frame-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:0;min-width:0}
 .frame-wrap iframe{
-  background:#fff;border:0;border-radius:8px;height:100%;width:100%;
-  box-shadow:0 6px 30px rgba(0,0,0,.5);transition:width .18s ease;
+  background:#fff;border:1px solid var(--line);border-radius:0;height:100%;width:100%;
+  box-shadow:none;transition:width .18s ease;
 }
 .frame-wrap[data-vp="tablet"] iframe{width:768px;max-width:100%}
-.frame-wrap[data-vp="mobile"] iframe{width:390px;max-width:100%;border-radius:14px}
+.frame-wrap[data-vp="mobile"] iframe{width:390px;max-width:100%}
 .compare-wrap{flex:1;display:flex;gap:10px;padding:12px;min-width:0}
 .cmp{flex:1;display:flex;flex-direction:column;min-width:0}
 .cmp-head{padding-bottom:6px}
@@ -459,7 +470,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .tl-sum{font-size:11px;color:var(--fg2);margin-bottom:6px}
 .tl-row{padding:6px 7px;margin:0 -7px;border-radius:6px;border-top:1px solid var(--line)}
 .tl-row:first-of-type{border-top:0}
-.tl-row.today{background:rgba(94,224,138,.1)}
+.tl-row.today{background:rgba(94,224,138,.1);background:color-mix(in srgb, var(--acc) 10%, transparent)}
 .tl-day{display:flex;align-items:baseline;gap:6px;font-size:12px}
 .tl-day b{font-family:ui-monospace,Menlo,monospace;font-weight:600}
 .tl-wd{font-size:10.5px;color:var(--fg3)}
@@ -495,8 +506,8 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 }
 .vl-row:hover{background:var(--bg3)}
 /* 当前正在看的那一版：整行点亮，左边那个小圆点也跟着亮 */
-.vl-row.on{background:rgba(94,224,138,.12)}
-.vl-row.on .vl-name{color:var(--acc);font-weight:600}
+.vl-row.on{background:rgba(94,224,138,.12);background:color-mix(in srgb, var(--acc) 12%, transparent)}
+.vl-row.on .vl-name{color:var(--acct,var(--acc));font-weight:600}
 .vl-mark{
   flex:none;width:6px;height:6px;border-radius:50%;align-self:center;
   background:var(--line);
@@ -576,7 +587,7 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
 .newver{
   position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:8;
   display:flex;align-items:center;gap:8px;
-  background:#25301f;border:1px solid var(--acc);color:var(--fg);
+  background:#25301f;background:color-mix(in srgb, var(--acc) 18%, var(--bg2));border:1px solid var(--acc);color:var(--fg);
   padding:5px 7px 5px 13px;border-radius:999px;font-size:12px;
   box-shadow:0 6px 24px rgba(0,0,0,.45);
 }
@@ -746,7 +757,7 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 .kpi-v{font-size:23px;font-weight:700;line-height:1.15;letter-spacing:-.5px;margin:1px 0 2px;font-variant-numeric:tabular-nums}
 .kpi-sub{font-size:10.5px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kpi.warn .kpi-v,.kpi.warn .kpi-sub{color:var(--acc2)}
-.kpi.up .kpi-sub{color:var(--acc)}
+.kpi.up .kpi-sub{color:var(--acct,var(--acc))}
 
 /* 「今日在动」条。为什么不跟上面四格并排成第 5 张卡：
    指标带在窄窗口里一格只有 100px，五格会把「近 7 天收版」挤成两行；
@@ -784,7 +795,7 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 .conv{padding:11px 12px;display:flex;flex-direction:column;gap:10px}
 .cv-top{display:flex;align-items:baseline;justify-content:space-between;font-size:11.5px;color:var(--fg2)}
 .cv-top b{font-size:13px;font-variant-numeric:tabular-nums}
-.cv-top b.good{color:var(--acc)}
+.cv-top b.good{color:var(--acct,var(--acc))}
 .cv-top b.mid{color:var(--mod)}
 .cv-top b.bad{color:var(--acc2)}
 .cv-bar{height:5px;border-radius:3px;background:var(--bg4);overflow:hidden;margin:4px 0 3px}
@@ -807,7 +818,7 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 /* 名字后面那个小绿数字 = 这个项目还有几条没做的提示词 */
 .pm-badge{
   flex:none;font-style:normal;font-size:9.5px;font-weight:700;line-height:14px;
-  color:var(--acc);background:rgba(94,224,138,.14);border-radius:999px;padding:0 5px;
+  color:var(--acct,var(--acc));background:rgba(94,224,138,.14);background:color-mix(in srgb, var(--acc) 14%, transparent);border-radius:999px;padding:0 5px;
 }
 .ft-dim{color:var(--fg3)}
 .ft-num{text-align:right;font-variant-numeric:tabular-nums}
@@ -818,14 +829,14 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 .st-idle{background:rgba(210,153,34,.16);color:#e0b552}
 .st-wait{background:rgba(106,168,255,.16);color:#8ab6ff}
 .st-new,.st-ok{background:var(--bg4);color:var(--fg3)}
-.st-done{background:rgba(94,224,138,.14);color:var(--acc)}
+.st-done{background:rgba(94,224,138,.14);background:color-mix(in srgb, var(--acc) 14%, transparent);color:var(--acct,var(--acc))}
 
 /* 版本节奏（迷你热力条） */
 .heatmini{display:flex;align-items:flex-end;gap:2px;height:18px;min-width:0;overflow:hidden}
 .heatmini .hb{display:block;flex:0 0 auto;width:5px;min-width:5px;max-width:5px;height:4px;border-radius:1.5px}
-.heatmini .hb.l1{background:rgba(94,224,138,.28);height:7px}
-.heatmini .hb.l2{background:rgba(94,224,138,.5);height:10px}
-.heatmini .hb.l3{background:rgba(94,224,138,.75);height:14px}
+.heatmini .hb.l1{background:rgba(94,224,138,.28);background:color-mix(in srgb, var(--acc) 28%, transparent);height:7px}
+.heatmini .hb.l2{background:rgba(94,224,138,.5);background:color-mix(in srgb, var(--acc) 50%, transparent);height:10px}
+.heatmini .hb.l3{background:rgba(94,224,138,.75);background:color-mix(in srgb, var(--acc) 75%, transparent);height:14px}
 .heatmini .hb.l4{background:var(--acc);height:18px}
 .heatnone{font-style:normal;color:var(--fg3);font-size:11px}
 .heatempty{color:var(--fg3);font-size:11.5px;padding:4px 0}
@@ -854,8 +865,8 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 }
 .pendtag.notes{background:rgba(106,168,255,.18);color:var(--blue)}
 .pendtag.feedback{background:rgba(210,153,34,.18);color:var(--mod)}
-.pendtag.done{background:rgba(94,224,138,.16);color:var(--acc)}
-.pendtag.prompt{background:rgba(94,224,138,.14);color:var(--acc)}
+.pendtag.done{background:rgba(94,224,138,.16);background:color-mix(in srgb, var(--acc) 16%, transparent);color:var(--acct,var(--acc))}
+.pendtag.prompt{background:rgba(94,224,138,.14);background:color-mix(in srgb, var(--acc) 14%, transparent);color:var(--acct,var(--acc))}
 .pendbody{flex:1;min-width:0}
 .pendbody b{font-size:12px}
 .pendsub{font-size:10.5px;color:var(--fg3);margin-top:2px;word-break:break-all}
@@ -877,7 +888,7 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
   user-select:none;white-space:nowrap;max-width:170px;
 }
 .pm-chip:hover{border-color:var(--fg3);color:var(--fg)}
-.pm-chip.on{background:rgba(94,224,138,.12);border-color:rgba(94,224,138,.45);color:var(--acc)}
+.pm-chip.on{background:rgba(94,224,138,.12);background:color-mix(in srgb, var(--acc) 12%, transparent);border-color:rgba(94,224,138,.45);border-color:color-mix(in srgb, var(--acc) 45%, transparent);color:var(--acct,var(--acc))}
 .pm-chip input{margin:0;cursor:pointer}
 .pm-chip span{overflow:hidden;text-overflow:ellipsis}
 .pm-chip .pm-n{font-size:9.5px;color:var(--mod);font-weight:700}
@@ -891,7 +902,7 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 .feedtime{flex:none;width:74px;color:var(--fg3);font-family:ui-monospace,Menlo,monospace;font-size:10px;white-space:nowrap}
 .feedtxt{flex:1;min-width:0;color:var(--fg2)}
 .feedtxt b{color:var(--fg);font-weight:600}
-.feedtxt .vb{color:var(--acc);font-weight:600;font-family:ui-monospace,Menlo,monospace}
+.feedtxt .vb{color:var(--acct,var(--acc));font-weight:600;font-family:ui-monospace,Menlo,monospace}
 .feedempty{color:var(--fg3);font-size:11.5px;padding:4px 1px}
 
 /* ==================================================== toast / modal */
@@ -934,7 +945,7 @@ code{background:var(--bg3);padding:1px 4px;border-radius:3px;font-size:10.5px}
 /* 版本属性里的「谁写的」：值 + 来源标签 + 一个小按钮 */
 .who-val{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .who-tag{font-size:10.5px;color:var(--fg3)}
-.who-tag.manual{color:var(--acc)}
+.who-tag.manual{color:var(--acct,var(--acc))}
 /* 「用过的模型」明细：一行一个模型 + 占比条 */
 .whod{display:flex;flex-direction:column;gap:6px;font-size:12px}
 .whod-row{display:flex;align-items:center;gap:8px}
@@ -970,7 +981,7 @@ button.mini.danger:not(.primary):hover{background:rgba(226,72,77,.10);border-col
   width:min(520px,86vw);padding:30px 30px 24px;text-align:center;
   border:2px dashed var(--acc);border-radius:16px;background:var(--bg2);
 }
-.drop-title{font-size:16px;font-weight:700;color:var(--acc)}
+.drop-title{font-size:16px;font-weight:700;color:var(--acct,var(--acc))}
 .drop-sub{margin-top:7px;font-size:12px;color:var(--fg3)}
 .drop-bar{margin-top:16px;height:4px;border-radius:2px;background:var(--bg4);overflow:hidden}
 .drop-bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .18s linear}
@@ -1061,6 +1072,38 @@ body.set-mode .sidebar,body.set-mode .inspector{display:none}
 .set-static{font-size:12px;color:var(--fg2)}
 .set-kv{display:flex;flex-direction:column;gap:6px;font-size:12px}
 
+/* 强调色色板：一排小圆点。选中态用「贴背景色的内环 + 本色的外环」双圈，
+   不是加粗描边——浅色主题下描边会被底色吃掉，双圈两边都看得见。
+   第一个是「跟随风格」：画一条斜杠表示「不指定」。最后一个是自选，
+   套一个原生取色器：没选时是虚线圆加号，选中后圆里直接显示那个颜色。 */
+.sws{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.sw-dot{
+  width:18px;height:18px;flex:none;border-radius:50%;cursor:pointer;padding:0;
+  background:var(--c,var(--bg4));border:1px solid rgba(0,0,0,.28);
+}
+.sw-dot:hover{filter:brightness(1.12)}
+.sw-dot.on{box-shadow:0 0 0 2px var(--bg2),0 0 0 3.5px var(--c,var(--fg2))}
+.sw-dot.auto{
+  background:
+    linear-gradient(135deg,transparent 45%,var(--fg3) 45%,var(--fg3) 55%,transparent 55%),
+    var(--bg4);
+}
+.sw-dot.auto.on{box-shadow:0 0 0 2px var(--bg2),0 0 0 3.5px var(--fg2)}
+.sw-dot.pick{
+  position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:var(--bg3);border:1px dashed var(--fg3);
+}
+.sw-dot.pick::after{
+  content:'+';position:relative;z-index:1;font:600 12px/1 system-ui;color:var(--fg3);pointer-events:none;
+}
+.sw-dot.pick.on{border-style:solid;border-color:transparent}
+.sw-dot.pick.on::after{content:none}
+.sw-dot.pick input[type=color]{
+  position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);
+  border:0;padding:0;cursor:pointer;opacity:0;
+}
+.sw-dot.pick.on input[type=color]{opacity:1}
+
 /* 开关 */
 .sw{
   position:relative;width:38px;height:21px;border-radius:11px;flex:none;cursor:pointer;
@@ -1081,7 +1124,7 @@ body.set-mode .sidebar,body.set-mode .inspector{display:none}
   transition:background .15s,color .15s,border-color .15s;
 }
 .railflag:hover{color:var(--fg);border-color:var(--acc)}
-.railflag.on{background:var(--bg4);color:var(--acc);border-color:var(--acc)}
+.railflag.on{background:var(--bg4);color:var(--acct,var(--acc));border-color:var(--acc)}
 .railflag.dim{opacity:.4;cursor:not-allowed}
 .railflag.dim:hover{border-color:var(--line);color:var(--fg3)}
 
@@ -1098,8 +1141,8 @@ body.dense .prop-row{padding:5px 12px}
 .pub-src{font-size:11px;font-weight:400;color:var(--fg3);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ghost-x{background:transparent;border:0;color:var(--fg3);font-size:15px;line-height:1;padding:2px 6px}
 .ghost-x:hover{color:var(--fg)}
-.primary-ghost{border-color:var(--acc);color:var(--acc)}
-.primary-ghost:hover{border-color:var(--acc);background:rgba(94,224,138,.12)}
+.primary-ghost{border-color:var(--acc);color:var(--acct,var(--acc))}
+.primary-ghost:hover{border-color:var(--acc);background:rgba(94,224,138,.12);background:color-mix(in srgb, var(--acc) 12%, transparent)}
 .pub-body{flex:1;display:flex;min-height:0;overflow:hidden}
 .pub-col{min-width:0;overflow-y:auto;padding:14px 16px}
 .pub-ctl{width:398px;flex:none;border-right:1px solid var(--line)}
@@ -1117,7 +1160,7 @@ body.dense .prop-row{padding:5px 12px}
 .pb-hint{font-size:11px;color:var(--fg3);line-height:1.65;margin-top:6px}
 .seg{display:flex;gap:5px;flex-wrap:wrap}
 .seg button{flex:1;min-width:96px}
-.seg button.on{background:var(--bg4);border-color:var(--acc);color:var(--acc);font-weight:600}
+.seg button.on{background:var(--bg4);border-color:var(--acc);color:var(--acct,var(--acc));font-weight:600}
 .seg.tall button{padding:9px 6px}
 .themes{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .th-card{
@@ -1152,7 +1195,7 @@ body.dense .prop-row{padding:5px 12px}
   flex:none;font-size:9.5px;letter-spacing:.06em;padding:1px 6px;border-radius:999px;
   border:1px solid var(--line);color:var(--fg3);
 }
-.pb-item .k.page{color:var(--acc);border-color:rgba(94,224,138,.4)}
+.pb-item .k.page{color:var(--acct,var(--acc));border-color:rgba(94,224,138,.4);border-color:color-mix(in srgb, var(--acc) 40%, transparent)}
 .pb-item .k.index{color:var(--blue);border-color:rgba(106,168,255,.4)}
 .pb-item .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg2)}
 .pb-item .s{flex:none;color:var(--fg3);font-size:10.5px}
@@ -1165,7 +1208,7 @@ body.dense .prop-row{padding:5px 12px}
 .pick-list{max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:7px;background:var(--bg2)}
 .pick-item{padding:7px 11px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--line)}
 .pick-item:last-child{border-bottom:0}
-.pick-item:hover{background:var(--bg3);color:var(--acc)}
+.pick-item:hover{background:var(--bg3);color:var(--acct,var(--acc))}
 .pick-item.up{color:var(--fg3)}
 
 /* ==================================================== 窄屏（手机） */
@@ -1257,7 +1300,7 @@ body.dense .prop-row{padding:5px 12px}
 
 .pcal-cd{display:flex;align-items:center;gap:5px;flex:none}
 .pcal-cd b{font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums}
-.pcal-cell.today .pcal-cd b{color:var(--acc);font-weight:700}
+.pcal-cell.today .pcal-cd b{color:var(--acct,var(--acc));font-weight:700}
 .pcal-now{
   font-style:normal;font-size:9px;padding:0 3px;border-radius:3px;
   background:var(--acc);color:#0f1a12;font-weight:700;
@@ -1367,8 +1410,8 @@ body.dense .prop-row{padding:5px 12px}
 .cal-cell.today{border-color:var(--blue)}
 /* 选中那天原来整格刷成实心绿，把格子里的标记（版本蓝点、空心蓝点）全吃了——
    这栏现在是「哪天的项目有更新」，标记比底色重要，所以改成淡底 + 绿边。 */
-.cal-cell.sel{background:rgba(94,224,138,.14);border-color:var(--acc)}
-.cal-cell.sel .cal-num{color:var(--acc);font-weight:700}
+.cal-cell.sel{background:rgba(94,224,138,.14);background:color-mix(in srgb, var(--acc) 14%, transparent);border-color:var(--acc)}
+.cal-cell.sel .cal-num{color:var(--acct,var(--acc));font-weight:700}
 .cal-num{font-size:12px;color:var(--fg2)}
 .cal-cell.today .cal-num{color:var(--blue);font-weight:700}
 .cal-dots{display:flex;gap:3px;align-items:center;min-height:6px}
@@ -1404,7 +1447,7 @@ body.dense .prop-row{padding:5px 12px}
 }
 #dayText:focus{border-color:var(--acc)}
 .day-actions{display:flex;align-items:center;gap:10px;margin:8px 0 12px}
-.day-saved{font-size:11px;color:var(--acc)}
+.day-saved{font-size:11px;color:var(--acct,var(--acc))}
 .day-hint{font-size:11px;color:var(--fg3)}
 
 /* 当天捕获：和「工作记录」并列的另一块。
@@ -1420,7 +1463,7 @@ body.dense .prop-row{padding:5px 12px}
 }
 .dc-time{color:var(--fg3);font-variant-numeric:tabular-nums;flex:none;padding-top:1px}
 .dc-kind{
-  flex:none;font-size:10.5px;color:var(--acc);border:1px solid currentColor;
+  flex:none;font-size:10.5px;color:var(--acct,var(--acc));border:1px solid currentColor;
   border-radius:99px;padding:0 5px;line-height:15px;opacity:.85;
 }
 .dc-text{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;line-height:1.55}
@@ -1465,7 +1508,7 @@ body.dense .prop-row{padding:5px 12px}
   padding-right:20px;
 }
 .dw-scope:hover{color:var(--fg);border-color:#45494d}
-.dw-scope.on{color:var(--acc);border-color:var(--acc)}
+.dw-scope.on{color:var(--acct,var(--acc));border-color:var(--acc)}
 /* 选了文件夹之后，这一栏的标题要跟着变——不然下面列的是「AI项目里的项目」，
    上面还写着「今天哪些项目有更新」，两句话对不上。 */
 .dw-head-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1579,7 +1622,7 @@ body.dense .prop-row{padding:5px 12px}
   font-size:10px;padding:1px 6px;border-radius:999px;background:var(--bg4);color:var(--fg2);
 }
 .nv-status{background:rgba(106,168,255,.16);color:var(--blue)}
-.nv-tagpill{background:rgba(94,224,138,.12);color:var(--acc)}
+.nv-tagpill{background:rgba(94,224,138,.12);background:color-mix(in srgb, var(--acc) 12%, transparent);color:var(--acct,var(--acc))}
 .nv-time{font-size:10.5px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nv-empty{padding:24px 16px;font-size:12px;color:var(--fg3);line-height:1.7}
 .nv-editor{flex:1;display:flex;flex-direction:column;min-height:0;padding:12px 16px}
@@ -1634,7 +1677,7 @@ body.dense .prop-row{padding:5px 12px}
   padding:9px 12px;border-radius:8px;background:var(--bg3);border:1px solid var(--line);
 }
 .tpl-item:hover{border-color:#45494d}
-.tpl-item.on{border-color:var(--acc);background:rgba(94,224,138,.08)}
+.tpl-item.on{border-color:var(--acc);background:rgba(94,224,138,.08);background:color-mix(in srgb, var(--acc) 8%, transparent)}
 .tpl-name{font-size:12.5px;font-weight:600}
 .tpl-desc{font-size:11px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .tpl-title-input{
@@ -1792,7 +1835,7 @@ body.dense .prop-row{padding:5px 12px}
 .docs-pane{flex:1;display:flex;flex-direction:column;min-width:0;gap:8px;min-height:0}
 .docs-pane-head{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:var(--fg2)}
 .docs-pane-head code{font-size:10.5px;font-weight:400}
-.docs-save{font-size:10.5px;color:var(--acc)}
+.docs-save{font-size:10.5px;color:var(--acct,var(--acc))}
 #docsMemory{
   flex:1;min-height:0;background:var(--bg3);border:1px solid var(--line);color:var(--fg);
   border-radius:6px;padding:10px;font:12px/1.75 ui-monospace,Menlo,Consolas,monospace;resize:none;
@@ -1840,7 +1883,7 @@ body.dense .prop-row{padding:5px 12px}
   flex:none;border:1px solid var(--line);background:transparent;color:var(--fg3);
   border-radius:4px;padding:0 5px;font-size:10px;cursor:pointer;line-height:15px;
 }
-.dp-re:hover{color:var(--acc);border-color:rgba(94,224,138,.5)}
+.dp-re:hover{color:var(--acct,var(--acc));border-color:rgba(94,224,138,.5);border-color:color-mix(in srgb, var(--acc) 50%, transparent)}
 
 /* ==================================================== 中台：实时交易仪表盘
    这套模板和块状看板读同一份数据，只是画法不同。
@@ -1879,7 +1922,7 @@ body.dense .prop-row{padding:5px 12px}
   100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}
 }
 .lv-flag{
-  font-size:10px;letter-spacing:.12em;color:var(--acc);border:1px solid currentColor;
+  font-size:10px;letter-spacing:.12em;color:var(--acct,var(--acc));border:1px solid currentColor;
   border-radius:3px;padding:0 5px;line-height:15px;
 }
 .lv-flag.off{color:var(--fg3)}
@@ -1892,7 +1935,7 @@ body.dense .prop-row{padding:5px 12px}
   font-size:10.5px;color:var(--fg3);border:1px solid var(--line);border-radius:4px;
   padding:1px 6px;font-variant-numeric:tabular-nums;
 }
-.lv-chip.warn{color:var(--acc);border-color:currentColor}
+.lv-chip.warn{color:var(--acct,var(--acc));border-color:currentColor}
 /* 扫描线：一条很淡的横光从左边扫到右边，纯装饰 */
 .lv-scan{
   position:absolute;left:0;top:0;height:100%;width:38%;pointer-events:none;
@@ -2033,7 +2076,7 @@ body.dense .prop-row{padding:5px 12px}
   padding-top:6px;overflow:hidden;
 }
 .lv-tape-tag{
-  flex:none;font-size:10px;color:var(--acc);border:1px solid currentColor;border-radius:3px;
+  flex:none;font-size:10px;color:var(--acct,var(--acc));border:1px solid currentColor;border-radius:3px;
   padding:0 5px;line-height:15px;
 }
 .lv-tape-win{flex:1;overflow:hidden;position:relative}
@@ -2204,7 +2247,7 @@ body.planner-mode .sidebar,body.planner-mode .inspector{display:none}
   font-variant-numeric:tabular-nums;
 }
 .pl-cnt i{font-style:normal}
-.pl-ca{color:var(--acc)}
+.pl-ca{color:var(--acct,var(--acc))}
 .pl-cm{color:#e5b567}
 .pl-cr{color:var(--del)}
 /* 版本里的变更清单：行首一个 +/~/−，和版本线那一屏同一套记号 */
@@ -2220,7 +2263,7 @@ body.planner-mode .sidebar,body.planner-mode .inspector{display:none}
   padding-top:10px;line-height:1.55;flex:none;
 }
 .pl-back{font-size:10.5px;color:var(--fg3);cursor:pointer;flex:none;padding-bottom:3px}
-.pl-back:hover{color:var(--acc)}
+.pl-back:hover{color:var(--acct,var(--acc))}
 /* 「导出这一天」那一行：按钮本身是 `.mini.ghost`，这里只管它和上下文字的间距，
    否则按钮会贴着标题、看着像标题的一部分 */
 .pl-exp2{margin:3px 0 5px;flex:none}
@@ -2386,7 +2429,7 @@ body.devlog-off .dl-entry{display:none !important}
   background:transparent;border:0;padding:0;text-align:left;font:13px inherit;color:var(--fg);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
-.qp-name:hover{color:var(--acc);text-decoration:underline dotted;text-underline-offset:2px}
+.qp-name:hover{color:var(--acct,var(--acc));text-decoration:underline dotted;text-underline-offset:2px}
 .qp-row.done .qp-name{color:var(--fg2)}
 .qp-cy{
   flex:none;font-size:10.5px;color:var(--fg3);line-height:1.5;
@@ -2415,7 +2458,7 @@ body.devlog-off .dl-entry{display:none !important}
 .qp-fr{font-size:11.5px;color:var(--fg3);line-height:1.7}
 .qp-fr b{color:var(--fg2);font-weight:600}
 .qp-link{
-  background:transparent;border:0;padding:0;font:inherit;color:var(--acc);
+  background:transparent;border:0;padding:0;font:inherit;color:var(--acct,var(--acc));
   cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;
 }
 .qp-link:hover{text-decoration:underline}
@@ -2464,7 +2507,7 @@ body.devlog-off .dl-entry{display:none !important}
   border:1px solid var(--line);color:var(--fg3);white-space:nowrap;
 }
 .lt-s-no{color:var(--acc2);border-color:var(--acc2)}
-.lt-s-got{color:var(--acc)}
+.lt-s-got{color:var(--acct,var(--acc))}
 .lt-s-part{color:var(--fg2)}
 .lt-s-full{color:var(--fg3);border-style:dashed}
 .lt-r1 .mini{flex:none;white-space:nowrap;line-height:1.2;padding:3px 9px}
@@ -2573,7 +2616,7 @@ body.devlog-off .dl-entry{display:none !important}
   flex:none;font-size:10px;padding:0 5px;border-radius:4px;white-space:nowrap;
   border:1px solid var(--line2);color:var(--fg2);background:var(--bg);
 }
-.jn-tag.t-version{color:var(--acc);border-color:var(--acc)}
+.jn-tag.t-version{color:var(--acct,var(--acc));border-color:var(--acc)}
 .jn-tag.t-import{color:var(--acc2);border-color:var(--acc2)}
 .jn-tag.t-delete{color:#e2564d;border-color:#e2564d}
 .jn-tag.t-move{color:#9a7bf5;border-color:#9a7bf5}

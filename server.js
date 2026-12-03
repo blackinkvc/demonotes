@@ -874,7 +874,21 @@ function appearanceOf(cfg) {
       ? a.preview
       : (oldPv === 'app' ? 'ui' : (oldPv || 'ui'));
     const exportT = a.export !== undefined ? a.export : (oldEx || 'ui');
-    return { ui, preview, export: exportT, previewHtml: a.previewHtml === 'theme' ? 'theme' : 'own' };
+    return {
+      ui, preview, export: exportT,
+      previewHtml: a.previewHtml === 'theme' ? 'theme' : 'own',
+      accent: normAccent(a.accent),
+    };
+  }
+
+  /**
+   * 界面强调色：空串 = 跟随风格（主题自带那个）。
+   * 只认 `#rrggbb`——存进来的一律是前端取色器给的规范值，别的一概当没设，
+   * 免得一条脏字符串直接写进 CSS 变量把整个界面的颜色带歪。
+   */
+  function normAccent(v) {
+    const s = String(v == null ? '' : v).trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : '';
   }
 
   /** 预览该套哪套主题；null = 保持源文件（不套主题，用应用自己的 markdown 样式） */
@@ -4541,6 +4555,8 @@ async function handleApi(req, res, u) {
         next.export = b.appearance.export === 'ui' || ids.includes(b.appearance.export)
           ? b.appearance.export : 'ui';
       }
+      // 强调色：'' = 跟随风格。非法值也落成 ''（回到跟随），不保留半截脏数据
+      if (b.appearance.accent !== undefined) next.accent = normAccent(b.appearance.accent);
       patch.appearance = next;
     }
     if (b.publish && typeof b.publish === 'object') {

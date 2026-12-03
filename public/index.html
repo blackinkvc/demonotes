@@ -163,10 +163,19 @@
              是因为预览一铺开就没有位置了，而这一步恰恰是在看预览时才想起来要用。 -->
         <button id="boardBackBtn" class="ghost board-back hidden" title="退回刚才那一层文件夹看板">← 看板</button>
         <div class="spacer"></div>
-        <div class="viewport-switch" id="vpSwitch">
-          <button data-vp="desktop" class="on">桌面</button>
-          <button data-vp="tablet">平板</button>
-          <button data-vp="mobile">手机</button>
+        <!-- 预览宽度三档合起来只占一个按钮的位置（约 78px）。
+             原来三个汉字按钮一排要 160px，顶栏挤得放不下别的东西；
+             改成图标后仍是「一眼看到三档、一次点击到达」，不做循环切换那种藏起来的交互。 -->
+        <div class="viewport-switch" id="vpSwitch" role="group" aria-label="预览宽度">
+          <button data-vp="desktop" class="on" title="桌面：按容器宽度铺满" aria-label="桌面">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="8" rx="1.2"/><path d="M6 13.5h4M8 11v2.5"/></svg>
+          </button>
+          <button data-vp="tablet" title="平板：768px" aria-label="平板">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="12" rx="1.4"/></svg>
+          </button>
+          <button data-vp="mobile" title="手机：390px" aria-label="手机">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.2" y="2" width="5.6" height="12" rx="1.6"/><circle cx="8" cy="12.1" r=".6" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
         <!-- 一个文件三种看法：查看 / 编辑 / 源码。
              以前是两个各自为政的按钮（「编辑源码」开抽屉、「编辑文本」挂浮条），
