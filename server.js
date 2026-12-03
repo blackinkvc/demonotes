@@ -3894,6 +3894,11 @@ async function handleApi(req, res, u) {
         fs.copyFileSync(abs, backup);
       } catch (_) { backup = null; }
 
+      // 这次写是「人在编辑」，不是 agent 在产出：先按住 watcher，
+      // 否则每停顿一下就自动收一版，版本线里全是只差一个字的版本。
+      // 收版交给退出编辑时那次显式 snapshot。
+      watcher.mute(p.id, 5000);
+
       fs.writeFileSync(abs, src, 'utf8');
       return json(res, 200, { ok: true, path: rel, abs, count: items.length, backup });
     }

@@ -54,6 +54,14 @@
   // applyView / selectProject 这些**启动时就会跑**的函数里要读它，
   // 放后面会撞上 let 的暂时性死区（TDZ），表现是打开就白屏。
   let weOn = false;
+  // 打开编辑会话时锁定的项目。保存是异步的（等注入端回执、等写盘），
+  // 这段时间里人完全可能已经切到别的项目了 —— 那时候 current 已经换了人，
+  // 再拿它去拼 /api/projects/<id>/replace 就会把改动写进别的项目里。
+  let weProject = null;
+  // 刚由「完成」收出来的那一版。服务端收版会广播 snapshot，广播回来时
+  // refreshVersions 会顺手 showVersion 重载预览 —— 而这一刻页面里就是最新内容，
+  // 重载纯属打扰。记下来，让它只更新版本号不换画面。
+  let justSnapped = null;
   let view = 'project';    // project | board
   let openTabs = [];       // 打开过的项目（标签栏）
   let collapsed = new Set(); // 折叠起来的项目
@@ -975,7 +983,7 @@
     // 这里不弹「有未保存的改动」——切项目是明确的离开动作，未保存的改动在
     // 编辑器里本来就带着 ● 未保存 的标记，再拦一道反而烦。
     if (typeof closeEditor === 'function') closeEditor(true);
-    if (typeof stopTextEdit === 'function') stopTextEdit(false);
+    if (typeof stopTextEdit === 'function') stopTextEdit();
     setView('project');
     renderTree(); renderTabs(); renderStage(); renderNotes(); renderPrompts();
     loadVersions();
@@ -1016,7 +1024,7 @@
     $('#diffDrawer').classList.add('hidden');
     // 实时预览的节点没有版本线，编辑器在这里无从下手 —— 一律收掉
     if (typeof closeEditor === 'function') closeEditor(true);
-    if (typeof stopTextEdit === 'function') stopTextEdit(false);
+    if (typeof stopTextEdit === 'function') stopTextEdit();
     $('#noteText').value = '';
     $('#pickHint').textContent = '';
     setView('project');
@@ -1104,7 +1112,7 @@
     $('#newVerBar').classList.add('hidden');
     $('#diffDrawer').classList.add('hidden');
     if (typeof closeEditor === 'function') closeEditor(true);
-    if (typeof stopTextEdit === 'function') stopTextEdit(false);
+    if (typeof stopTextEdit === 'function') stopTextEdit();
     setView('project');
     renderTree(); renderTabs(); renderStage(); renderNotes(); renderProps(); renderStatus(); renderPrompts();
   }
@@ -1178,7 +1186,7 @@
     $('#newVerBar').classList.add('hidden');
     $('#diffDrawer').classList.add('hidden');
     if (typeof closeEditor === 'function') closeEditor(true);
-    if (typeof stopTextEdit === 'function') stopTextEdit(false);
+    if (typeof stopTextEdit === 'function') stopTextEdit();
     $('#noteText').value = '';
     $('#pickHint').textContent = '';
     setView('project');
@@ -1425,7 +1433,7 @@
     $('#viewProject').classList.toggle('hidden', view !== 'project');
     // 离开项目详情就别再让预览停在「可编辑」状态：人已经去看别的了，
     // 回来时页面上还挂着一圈蓝框、点哪儿都能改字，会莫名其妙。
-    if (view !== 'project' && typeof stopTextEdit === 'function') stopTextEdit(false);
+    if (view !== 'project' && typeof stopTextEdit === 'function') stopTextEdit();
     $('#viewBoard').classList.toggle('hidden', view !== 'board');
     $('#viewSettings').classList.toggle('hidden', view !== 'settings');
     $('#viewCalendar').classList.toggle('hidden', view !== 'calendar');
@@ -3139,7 +3147,7 @@
 
   $('#pickBtn').onclick = () => {
     if (!current || !curVersion) return toast('请先选择一个项目与版本');
-    if (weOn) stopTextEdit(false);            // 两种模式互斥，别让点击同时被两边抢
+    if (weOn) stopTextEdit();            // 两种模式互斥，别让点击同时被两边抢
     picking = !picking;
     $('#pickBtn').classList.toggle('on', picking);
     $('#pickHint').textContent = picking ? '在预览中点击待修改的元素…' : '';
@@ -3163,22 +3171,22 @@
     // 得把模式再告诉它一次，否则用户看到的是「点了没反应」。
     if (d.type === 'ready' && weOn) wePost({ type: 'edit-on' });
     if (d.type === 'edit-count') {
-      $('#weCount').textContent = `改了 ${d.n || 0} 处`;
+      // 计数只用于「这次会话到底改过没有」，不往界面上摆数字：
+      // Office 里没有人盯着「改了 3 处」看，状态栏只有「已保存」。
+      if (d.n) weSession.dirty = d.n;
     }
     if (d.type === 'edit-hint') {
-      $('#weHint').textContent = d.msg || '点要改的那一行字，直接输入';
+      if (d.done) $('#weHint').textContent = '这一段改完了 · 点别的段落继续，或按「完成」';
+      else if (d.msg) $('#weHint').textContent = d.msg;
     }
-    if (d.type === 'cmd-s') { wePost({ type: 'edit-collect' }); }
+    // ⌘S 落在页面里（焦点在 iframe 上）：Office 里这个键永远可用，
+    // 只是这里「存」早就不需要人按了，按一下等于「立刻存，别等那 900ms」。
+    if (d.type === 'cmd-s') { weCollect(); }
     if (d.type === 'edit-items') {
-      applyTextEdits(d.items || [], d.path || '');
+      applyTextEdits(d.items || [], d.path || '', d.rid);
     }
-    // 页面里按 Esc 退出编辑：这边要把浮条收掉、顶栏按钮复位，
-    // 否则按钮还亮着「所见即所得」，人再点字却没反应。
-    if (d.type === 'edit-escape') {
-      weOn = false;
-      syncModeSwitch();
-      $('#weBar').classList.add('hidden');
-    }
+    // 页面里按 Esc 退出编辑：这边先把没落盘的存掉，再真的退出。
+    if (d.type === 'edit-escape') { stopTextEdit(); }
   });
 
   // ============================================================ 视口 / 对比
@@ -3385,7 +3393,9 @@
     // 但「另一个项目里刚新建的文件」没有这个约束 —— 它读到的是工作目录里的真文件。
     if (sameProject && !ver && !o.allowNoVersion) return toast('该项目尚无版本，请先收一版');
 
-    if (weOn) stopTextEdit(false);            // 改源码和改文字是两条路，开一条就关另一条
+    // 改源码和改文字是两条路，开一条就关另一条。
+    // 等它把没落盘的那批写完再读文件列表，否则抽屉里是旧内容。
+    if (weOn) await stopTextEdit();
     editPid = pid;
     editVer = ver || '';
     const list = await loadEditFiles();
@@ -3541,11 +3551,16 @@
     try { $('#frame').contentWindow.postMessage({ __demonotes: true, ...msg }, previewOrigin()); } catch (_) {}
   }
 
-  /** `/p/<id>/v12/sub/page.html` → `sub/page.html`；认不出就空串 */
+  /** `/p/<id>/v12/sub/page.html` 或 `/live/<token>/sub/page.html` → `sub/page.html`；认不出就空串 */
   function relFromPreviewPath(pn) {
-    const m = String(pn || '').match(/^\/p\/[a-f0-9]+\/v\d+\/(.*)$/);
+    const m = String(pn || '').match(/^\/(?:p\/[a-f0-9]+\/v\d+|live\/[A-Za-z0-9_-]+)\/(.*)$/);
     if (!m) return '';
-    try { return decodeURIComponent(m[1] || 'index.html'); } catch (_) { return ''; }
+    try { return decodeURIComponent(m[1] || ''); } catch (_) { return ''; }
+  }
+
+  /** 路径 / 目录名 → base64url，给 /live/ 的 token 用（中文和空格直接进 URL 会出事） */
+  function b64url(s) {
+    return btoa(unescape(encodeURIComponent(String(s)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
   /** 从 iframe 的 src 里读出「现在看的是哪个文件」（查参数要剥掉，否则会算进文件名） */
@@ -3554,6 +3569,64 @@
       const u = new URL(String(src || ''));
       return relFromPreviewPath(u.pathname) || '';
     } catch (_) { return ''; }
+  }
+
+  // ------------------------------------------------------------ 自动保存
+  //
+  // 参照任何 Office / 笔记软件：**没有「保存」这个动作**。
+  // 改完就是改了，打字停一下自己写进文件，状态栏只剩一行「已保存」。
+  // 版本不是每敲一下就收一个 —— 那会把版本线塞满只差一个字的版本。
+  // 一次编辑会话攒成一个版本，在点「完成」时收。
+  //
+  // 这条链有三个必须的环节，少一个就退化成「点了没反应」：
+  //   1. 注入端按「上次落盘的基线」比差异（不是按最初打开时的内容），
+  //      否则第二次保存会拿已经不存在的老文字去源码里找，必然失败；
+  //   2. 父页面写盘成功要回执（edit-ack），注入端收到才把基线往前挪；
+  //   3. 写盘时按住 watcher（服务端 /replace 里 mute），
+  //      否则每存一次它自己就收一版，跟「一次会话一个版本」打架。
+  let weSession = { saved: 0, files: new Set(), savedAt: 0 };
+  const weWaiters = new Map();
+  let weReqSeq = 0;
+  let weFailDetail = [];
+
+  function hhmm() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  /** 浮条右侧那一格状态：已保存 ＋ 时间 / 正在保存 / 没存上。 */
+  function weState(text, kind) {
+    const el = $('#weState');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'we-state' + (kind ? ' ' + kind : '');
+    el.title = kind === 'err' && weFailDetail.length ? weFailDetail.join('\n') : '';
+    el.onclick = kind === 'err' && weFailDetail.length ? () => {
+      uiDialog({
+        title: '这些地方没能写回文件',
+        message: weFailDetail.join('\n') + '\n\n多半是这段文字由脚本生成、或源码里夹了别的标签。可以切「源码」手动改。',
+        okLabel: '知道了',
+      });
+    } : null;
+  }
+
+  /** 请注入端把没落盘的改动交出来，并等它存完。ok=false 表示没成功/超时。 */
+  function weCollect(timeout) {
+    return new Promise((resolve) => {
+      const rid = 'c' + (++weReqSeq);
+      let done = false;
+      let timer = null;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        weWaiters.delete(rid);
+        resolve(ok);
+      };
+      weWaiters.set(rid, finish);
+      wePost({ type: 'edit-collect', rid });
+      timer = setTimeout(() => finish(false), timeout || 6000);
+    });
   }
 
   async function startTextEdit() {
@@ -3567,89 +3640,137 @@
     }
     // 改的是**工作目录里现在的文件**，预览却可能是旧版本：
     // 两边内容对不上，回写时就会「找不到这段文字」。先切到最新版对齐。
-    const latest = versions.length ? versions[versions.length - 1].version : null;
-    const stale = latest && curVersion !== latest;
-
     weOn = true;
+    weProject = current;
+    weSession = { saved: 0, files: new Set(), savedAt: 0 };
+    weFailDetail = [];
     syncModeSwitch();
     $('#weBar').classList.remove('hidden');
-    $('#weCount').textContent = '改了 0 处';
-    $('#weHint').textContent = '点字直接改 · Esc 退出';
+    weState('已保存', 'saved');
+    $('#weHint').textContent = '点要改的文字直接改';
 
-    if (stale) {
-      // 换到最新版时不能把「正在看哪个文件」弄丢：showVersion 只会跳回入口页，
-      // 于是在新目录里新建的那一页会被换成 README / index，人刚点开的东西凭空消失。
-      const rel = relFromFrameSrc($('#frame').src);
-      if (rel) await previewProjectFile(current, rel, { keepBoardBack: true });
-      else showVersion(latest);
-      toast('已切换至最新版本 ' + latest + '，以确保编辑内容与工作目录一致');
-    } else {
-      wePost({ type: 'edit-on' });
+    // 改的是**工作目录里现在的文件**。预览平时看的是某一版档案（/p/<id>/vN），
+    // 两者不是同一份东西：agent 刚写完还没收版的那几秒，档案里还是上一版。
+    // 这时候点字改，服务端在文件里找不到那段文字，保存必然失败。
+    // 所以进「所见即所得」就把预览切到工作目录本身（/live/<项目根>）：
+    // 看到的就是要改的那份文件，一个字都不会错位。
+    const rel = relFromFrameSrc($('#frame').src);
+    const liveWanted = current.path
+      ? withStamp(liveUrl(b64url(current.path), rel))
+      : null;
+    const sameLive = liveWanted
+      && String($('#frame').src || '').split('?')[0].startsWith(liveWanted.split('?')[0]);
+
+    if (liveWanted && !sameLive) {
+      $('#frame').src = liveWanted;
+      // 换了 src，注入脚本是新的一份，edit-on 由 ready 消息触发。
+      weOn = true;
+      return;
     }
-    // 换版之后 iframe 会重新加载，注入脚本也是新的一份 ——
-    // 真正的 edit-on 由 ready 消息触发（见上面的 message 监听）。
+    wePost({ type: 'edit-on' });
   }
 
-  function stopTextEdit(discard) {
+  /**
+   * 退出编辑。跟 Office 一样：退出不问你「要不要保存」，
+   * 因为一路上已经在存了；这里只把最后没来得及存的那一批兜住。
+   */
+  async function stopTextEdit() {
     if (!weOn) return;                 // 没开着就别去碰 iframe（启动阶段会被调到）
-    wePost({ type: discard ? 'edit-clear' : 'edit-off' });
+    const proj = weProject || current;
+    await weCollect();
+    wePost({ type: 'edit-off' });
     weOn = false;
     syncModeSwitch();
     $('#weBar').classList.add('hidden');
-  }
 
-  async function applyTextEdits(items, previewPath) {
-    if (!current) return;
-    if (!items.length) { $('#weHint').textContent = '尚未进行任何修改'; return; }
+    const s = weSession;
+    weSession = { saved: 0, files: new Set(), savedAt: 0 };
+    if (!proj || !s || !s.saved) { weProject = null; return; }
 
-    const rel = relFromPreviewPath(previewPath);
-    if (!rel) {
-      $('#weHint').textContent = '无法识别所修改的文件（预览地址无效）';
-      return;
-    }
-
-    $('#weHint').textContent = '保存中…';
-    const d = await api(`/api/projects/${current.id}/replace`, {
+    // 一次会话一个版本。note 写清「改的哪个文件」，
+    // 以后在版本线里一眼能认出这一版是人手改的。
+    const files = [...s.files].join('、');
+    // 先记下「这一版是我自己收的」：广播可能比这次响应先到，
+    // 到时候 refreshVersions 得认得出它。
+    justSnapped = 'pending';
+    const sn = await api(`/api/projects/${proj.id}/snapshot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: rel, items }),
-    });
-
-    if (d.error) {
-      $('#weHint').textContent = '保存失败：' + d.error;
-      return;
-    }
-
-    // 有一处对不上就一处都不写（服务端是原子的）。这里把原因原样列出来，
-    // 让用户知道该去源码里改，而不是以为「点了没反应」。
-    if (!d.ok) {
-      const lines = (d.failures || []).map((f) =>
-        `「${String(f.before).slice(0, 24)}」：${f.reason}`);
-      $('#weHint').textContent = `未保存（${lines.length} 处不一致）`;
-      await uiDialog({
-        title: '以下位置未能修改',
-        message: lines.join('\n') + '\n\n可改用「改源码」修改这些位置。',
-        okLabel: '确定',
-      });
-      return;
-    }
-
-    const sn = await api(`/api/projects/${current.id}/snapshot`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ note: `改文字 · ${rel} · ${items.length} 处`, source: 'edit' }),
+      body: JSON.stringify({ note: `改文字 · ${files}`, source: 'edit' }),
     });
     const ver = (sn && sn.ok && sn.version) ? (sn.version.version || sn.version) : null;
+    weProject = null;
+    justSnapped = ver || null;
+    if (!ver) return;
+    // 收版收在别的项目上（人已经切走了）：别去动当前画面
+    if (!current || current.id !== proj.id) return;
 
-    stopTextEdit(false);
-    await loadVersions();
-    if (ver) {
-      showVersion(ver);
-      $('#newVerBar').classList.add('hidden');
-      toast(`已改 ${items.length} 处，收版 ${ver}`);
-    } else {
-      toast(`已改 ${items.length} 处（内容没变，未产生新版本）`);
+    // 不能走 loadVersions：它会 showVersion() 重载 iframe。
+    // 页面里显示的本来就是刚存进去的内容，重载只会闪一下，
+    // 还把刚改的那段滚出视野 —— 人以为自己点错了。
+    const d = await api(`/api/projects/${proj.id}/versions`);
+    versions = d.versions || [];
+    curVersion = ver;
+    renderTree(); renderTabs(); renderProps(); renderStatus();
+    toast(`已收版 ${ver}（${files}）`);
+    // 兜底：广播若没来（比如事件流断了），这个标记不能一直挂着，
+    // 否则下一次 agent 产出的新版本会被当成「自己的」而不跳过去。
+    setTimeout(() => { if (justSnapped === ver) justSnapped = null; }, 3000);
+  }
+
+  async function applyTextEdits(items, previewPath, rid) {
+    // 不管成没成，先让注入端知道这一批有结论了：
+    // 成功才把基线往前挪，失败就留着下次重试 —— 没有回执它会一直等下去。
+    const answer = (ok, reason) => {
+      wePost(ok
+        ? { type: 'edit-ack', rid }
+        : { type: 'edit-nak', rid, reason: reason || '' });
+      const w = weWaiters.get(rid);
+      if (w) w(ok);
+    };
+
+    const proj = weProject || current;
+    if (!proj) return answer(false, '没有选中的项目');
+    if (!items.length) return answer(true);
+
+    const rel = relFromPreviewPath(previewPath);
+    if (!rel) { weState('认不出改的是哪个文件', 'err'); return answer(false, '预览地址无效'); }
+
+    weState('正在保存…', 'saving');
+    let d;
+    try {
+      d = await api(`/api/projects/${proj.id}/replace`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: rel, items }),
+      });
+    } catch (err) {
+      weState('没存上 · 点这里看原因', 'err');
+      weFailDetail = [String(err.message || err)];
+      return answer(false, String(err.message || err));
     }
+
+    if (d.error) {
+      weFailDetail = [d.error];
+      weState('没存上 · 点这里看原因', 'err');
+      return answer(false, d.error);
+    }
+
+    // 有一处对不上就一处都不写（服务端是原子的）。
+    // 自动保存不该弹窗打断人，把原因收进状态格，需要时点开看。
+    if (!d.ok) {
+      weFailDetail = (d.failures || []).map((f) =>
+        `「${String(f.before).slice(0, 24)}」：${f.reason}`);
+      weState(`有 ${weFailDetail.length} 处没存上 · 点这里看原因`, 'err');
+      return answer(false, '有位置对不上');
+    }
+
+    weSession.saved += items.length;
+    weSession.files.add(rel);
+    weSession.savedAt = Date.now();
+    weFailDetail = [];
+    weState('已保存 ' + hhmm(), 'saved');
+    answer(true);
   }
 
   // ------------------------------------------------------------ 三种看法：查看 / 所见即所得 / 源码
@@ -3707,7 +3828,7 @@
 
   async function setMode(m) {
     if (m === 'view') {
-      if (weOn) stopTextEdit(true);          // 切模式不偷偷写盘：未保存的改动直接丢
+      if (weOn) stopTextEdit();             // 切走之前先把没落盘的存掉，别偷偷丢改动
       if (!$('#editDrawer').classList.contains('hidden')) {
         const closed = await closeEditor(false);
         if (!closed) { syncModeSwitch(); return; }
@@ -3722,7 +3843,9 @@
       return;
     }
     if (m === 'code') {
-      if (weOn) stopTextEdit(true);
+      // 必须等它把没落盘的那一批写完再开抽屉：抽屉里读的是文件，
+      // 不等的话打开来还是改之前的旧内容，人以为自己的修改丢了。
+      if (weOn) await stopTextEdit();
       // 实时预览里点「源码」也要能改：先把归属算出来，直接开那个项目的这个文件
       if ((!current || !curVersion) && liveNode && liveNode.kind === 'file' && liveNode.path) {
         const hit = projectForPath(liveNode.path);
@@ -3740,23 +3863,31 @@
     b.onclick = () => setMode(b.dataset.mode);
   });
 
-  $('#weSave').onclick = () => { wePost({ type: 'edit-collect' }); };
-  // ⌘S 保存：编辑态下最自然的动作。焦点在 iframe 里时按键落在 iframe 上，
-  // 所以那边也会拦一次并 post 回来（见 inject.js 的 cmd-s）。
+  // 「完成」= 退出编辑 + 收一版。没有「保存」按钮：
+  // 一路上每次停顿都写进文件了，到这儿只剩收版这一件正经事。
+  $('#weDone').onclick = () => stopTextEdit();
+  // ⌘S 仍然可用（人的肌肉记忆），但它不再是「唯一的保存机会」。
+  // 焦点在 iframe 里时按键落在 iframe 上，那边也会拦一次并 post 回来。
   document.addEventListener('keydown', (e) => {
     if (!weOn) return;
     if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 's') {
       e.preventDefault();
-      wePost({ type: 'edit-collect' });
+      weCollect();
+      return;
+    }
+    // 焦点不在页面里（比如刚点完顶栏按钮）时按 Esc 也该退出。
+    // 焦点在页面里那一路由注入脚本处理（那边拦不到父页面的键盘事件）。
+    // 有弹窗时让弹窗先吃这一下，否则「Esc 关弹窗」会变成「Esc 退出编辑」。
+    // 注意：弹窗是常驻 DOM、靠 .hidden 收起来的，不能只用选择器判断存在，
+    // 得问「现在真的看得见吗」——否则永远有一个隐形的 .modal 挡着。
+    if (e.key === 'Escape') {
+      const modalOpen = [...document.querySelectorAll('.modal')]
+        .some((el) => el.getBoundingClientRect().height > 0);
+      if (modalOpen) return;
+      e.preventDefault();
+      stopTextEdit();
     }
   }, true);
-  $('#weCancel').onclick = async () => {
-    const yes = await askConfirm('放弃本次文字修改并恢复原内容？', {
-      title: '放弃改动', okLabel: '放弃并恢复', cancelLabel: '继续改', danger: true,
-    });
-    if (yes) stopTextEdit(true);
-  };
-  $('#weDone').onclick = () => stopTextEdit(false);
 
   // ============================================================ 批注交出去
 
@@ -8283,6 +8414,17 @@
     const wasOnLatest = !curVersion || curVersion === oldIds[oldIds.length - 1];
     const newest = newIds[newIds.length - 1];
     versions = nv;
+
+    // 这一版是「我自己刚收的」（改完文字点完成）。
+    // 页面里显示的本来就是刚存进去的内容，再 showVersion 一次等于重载：
+    // 闪一下、滚动位置回顶、光标没了 —— 人会觉得「点完成把页面弄乱了」。
+    // 只把版本号接上就行。
+    if (justSnapped && (justSnapped === newest || justSnapped === 'pending')) {
+      justSnapped = null;
+      curVersion = newest;
+      renderTree(); renderTabs(); renderProps(); renderStatus();
+      return;
+    }
 
     if (newest !== curVersion) {
       if (wasOnLatest) {

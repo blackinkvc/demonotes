@@ -590,8 +590,18 @@ button.wide{width:100%;padding:8px;font-size:13px;white-space:normal}
   box-shadow:0 8px 28px rgba(0,0,0,.5);
 }
 .webar #weHint{color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.we-count{flex:none;font-variant-numeric:tabular-nums;color:#8ab4f8;font-weight:600}
 .webar .mini,.webar .ghost-x{flex:none}
+/* 状态格：Office 里状态栏就这一行小字。
+   「已保存 14:32」是常态，淡得几乎看不见；只有没存上才变红并允许点开看原因 ——
+   平时不该抢走注意力，出问题时必须一眼看见。 */
+.we-state{
+  flex:none;font-size:11.5px;color:var(--fg3);font-variant-numeric:tabular-nums;
+  padding:0 2px;white-space:nowrap;
+}
+.we-state.saved{color:#7d8a75}
+.we-state.saving{color:#8ab4f8}
+.we-state.err{color:#ff8a7a;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.we-state.err:hover{color:#ff6b57}
 .ghost-x{background:transparent;border:0;color:var(--fg3);padding:2px 7px;font-size:14px;line-height:1}
 .ghost-x:hover{color:var(--fg)}
 
