@@ -4491,8 +4491,7 @@
     if (fm) fm.onclick = () => openHtmlProject(p);
   }
 
-  async function runEquityExtract() {
-    const btn = $('#eqExtract');
+  async function runEquityExtract() {    const btn = $('#eqExtract');
     if (!btn || btn.disabled) return;
     const old = btn.textContent;
     btn.disabled = true;
@@ -4522,6 +4521,42 @@
       toast(`有 ${r.skipped.length} 个文件没抽出来（PDF / .doc 要另存为 docx）`);
     }
   }
+
+  /**
+   * 表单页把「我改了」这件事通过 postMessage 发上来，这里替它写进文件。
+   *
+   * 为什么要绕这一圈：预览是 7701、接口在 7700，中间隔着同源策略。
+   * 让 iframe 直接 fetch 会 404，改成页面 → 父窗口 → 接口，三跳但都在自己家里。
+   *
+   * 只认当前项目：切走之后旧 iframe 还活着，它再发消息过来也不能往
+   * 新项目的 index.html 里写。
+   */
+  let eqSaving = false;
+  let eqSaveAgain = null;
+  window.addEventListener('message', async (e) => {
+    const d = e.data;
+    if (!d || d.dn !== 'eq-save' || !current) return;
+    // 只认本机预览端口来的：别的网页如果能往这里 postMessage，就等于能改项目文件。
+    // （file:// 打开时 origin 是 "null"，这条也会把它挡在外面。）
+    if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(String(e.origin || ''))) return;
+    if (!d.fields || typeof d.fields !== 'object') return;
+    if (eqSaving) { eqSaveAgain = d.fields; return; }   // 后到的覆盖先到的，别排队
+    eqSaving = true;
+    try {
+      const r = await api('/api/equity/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: current.id, fields: d.fields }),
+      });
+      if (r.error) toast(r.error);
+    } catch (_) { /* 网络抖动就算了，下一次输入会再发 */ }
+    eqSaving = false;
+    if (eqSaveAgain) {
+      const again = eqSaveAgain;
+      eqSaveAgain = null;
+      window.postMessage({ dn: 'eq-save', fields: again }, '*');
+    }
+  });
 
   const NEWFILE_KINDS = {
     // html 不在这张表里：它不是「在项目里添一个文件」，而是新建一整个项目。

@@ -5479,6 +5479,44 @@ async function handleApi(req, res, u) {
     });
   }
 
+  // POST /api/equity/save { projectId, fields }
+  //
+  // 表单页在预览 iframe 里（7701），跟这里是两个源，它自己发不了请求，
+  // 所以由父页面把 postMessage 转过来。落点是 index.html 里的种子 ——
+  // 也就是说「填格子」改的是文件本身，会进版本线，不是存在浏览器里那种草稿。
+  // 这里**不** mute watcher：人停手 3 秒自动收一版，正是想要的节奏。
+  if (rest[0] === 'equity' && rest[1] === 'save' && method === 'POST') {
+    const b = await body(req);
+    const p = store.getProject(String(b.projectId || ''));
+    if (!p) return json(res, 404, { error: '没有这个项目' });
+    const fields = b.fields && typeof b.fields === 'object' ? b.fields : null;
+    if (!fields) return json(res, 400, { error: '缺少 fields' });
+    // 只认 200 个键、每个值 20KB 以内：这是本地服务，但别留一个「随便写多大都行」的口子
+    const keys = Object.keys(fields).slice(0, 200);
+    if (keys.length !== Object.keys(fields).length) return json(res, 400, { error: '字段太多了' });
+
+    const htmlPath = path.join(path.resolve(p.path), 'index.html');
+    if (!fs.existsSync(htmlPath)) return json(res, 400, { error: '项目里没有 index.html' });
+    let html;
+    try { html = fs.readFileSync(htmlPath, 'utf8'); } catch (e) {
+      return json(res, 500, { error: '读不了 index.html：' + e.message });
+    }
+    const slim = {};
+    for (const k of keys) {
+      const v = fields[k] == null ? '' : String(fields[k]);
+      if (v.length > 20000) return json(res, 400, { error: '有个格子内容太长了：' + k });
+      slim[k] = v;
+    }
+    const next = equityLib.writeSeed(html, slim);
+    if (!next) return json(res, 400, { error: 'index.html 里没有 eqSeed，可能不是股权项目的表单' });
+    if (next !== html) {
+      try { fs.writeFileSync(htmlPath, next, 'utf8'); } catch (e) {
+        return json(res, 500, { error: '写文件失败：' + e.message });
+      }
+    }
+    return json(res, 200, { ok: true, changed: next !== html });
+  }
+
   // -------------------------------------------------- 发布
   //
   // 写文件的落点也走一道闸：只允许写进「导出目录」（设置里可改）。
