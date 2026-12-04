@@ -816,6 +816,16 @@
     </div>
     <div class="insp-body newpage-box" id="tplBox"></div>
 
+    <!-- 股权项目专用：只有当前项目里存在 00-资料 时才出现。
+         不是所有项目都该有这两个按钮 —— 普通页面项目里摆一个「从资料抽取」，
+         点下去只会得到「没有 00-资料」，纯属噪音。 -->
+    <div class="insp-head hidden" id="eqHead">
+      <span>股权整理</span>
+      <div class="spacer"></div>
+      <span class="eq-badge">00-资料</span>
+    </div>
+    <div class="insp-body eq-box hidden" id="eqBox"></div>
+
     <div class="insp-head" id="propsHead">版本属性</div>
     <div class="props" id="props"></div>
 

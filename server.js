@@ -34,6 +34,8 @@ const render = require('./lib/render');
 const publish = require('./lib/publish');
 const themesLib = require('./lib/themes');
 const tplLib = require('./lib/templates');   // 新建 HTML 项目的 10 个模板，见 lib/templates.js
+const equityLib = require('./lib/equity');   // 股权投资项目：一整个工作目录，不只是个页面
+const officeLib = require('./lib/office');   // docx / pptx / xlsx 抽文字（零依赖）
 const { makeZip } = require('./lib/zip');
 const { execFile, execFileSync } = require('child_process');
 
@@ -5219,8 +5221,15 @@ async function handleApi(req, res, u) {
   //
   // GET /api/templates —— 右栏那排卡片要用：名字、一句话说明、主色。
   // 不带正文：10 份 HTML 加起来几十 KB，每次渲染右栏都传一遍纯属浪费。
+  //
+  // 股权投资项目也挂在这张表里（kind='equity'），但**不能**当成普通模板发过去 ——
+  // 它产出的是一个文件夹，前端认 kind 走另一条新建流程。两类东西排在一起，
+  // 是因为「新建」这个动作对用户来说只有一处，多开一个入口只会让人找。
   if (rest[0] === 'templates' && method === 'GET') {
-    return json(res, 200, { templates: tplLib.list() });
+    return json(res, 200, {
+      templates: tplLib.list(),
+      equity: { ...equityLib.META, items: equityLib.ITEMS },
+    });
   }
 
   // -------------------------------------------------- 新建 HTML 项目
@@ -5305,6 +5314,168 @@ async function handleApi(req, res, u) {
       template: tpl.id,
       path: abs,
       entry: 'index.html',
+    });
+  }
+
+  // -------------------------------------------------- 股权投资项目
+  //
+  // 跟 newhtml 的区别只在「产出的东西」：那个产一个页面，这个产一整个工作目录。
+  // 落点同样是工作根目录 —— 所以「把工作根设成 D:\」就等于「默认建在 D 盘」，
+  // 不需要再单独记一个盘符（跨系统、跨机器搬家时路径才不会失效）。
+  //
+  // POST /api/equity/new { name, items:[], dir }
+  if (rest[0] === 'equity' && rest[1] === 'new' && method === 'POST') {
+    const b = await body(req);
+    let name = String(b.name || '').trim().replace(/\s+/g, ' ');
+    if (!name) {
+      const d = new Date();
+      name = `股权-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    if (name.length > 60) return json(res, 400, { error: '项目名太长了（60 字以内）' });
+    if (/[\/\\:\0]/.test(name) || name === '.' || name === '..') {
+      return json(res, 400, { error: '项目名里不能有 / \\ : 这些符号' });
+    }
+
+    const items = Array.isArray(b.items) ? b.items.map(String) : [];
+    const files = equityLib.plan(name, items);
+
+    // 落点：默认工作根；允许传 dir，但必须落在已授权的根里（和导入同一把尺子）
+    const root = b.dir ? path.resolve(String(b.dir)) : path.resolve(store.inboxDir());
+    if (b.dir && !within(root, path.resolve(store.inboxDir())) && !rootFor(root)) {
+      return json(res, 403, { error: '只能建在工作根目录（或已导入的项目）里' });
+    }
+    try { fs.mkdirSync(root, { recursive: true }); } catch (e) {
+      return json(res, 500, { error: '目标目录建不出来：' + e.message });
+    }
+    const abs = path.join(root, name);
+    if (!within(abs, root)) return json(res, 403, { error: '路径越界了' });
+    if (fs.existsSync(abs)) {
+      const dup = store.listProjects().find((p) => path.resolve(p.path) === path.resolve(abs)) || null;
+      return json(res, 409, { error: `这个位置已经有「${name}」了`, exists: abs, project: dup });
+    }
+
+    // 先建目录再登记：addProject 要求目录存在。写一半失败就把空壳收掉，
+    // 别留一个「看着像项目、点开什么都没有」的文件夹。
+    try {
+      fs.mkdirSync(abs);
+    } catch (e) {
+      return json(res, 500, { error: '建文件夹失败：' + e.message });
+    }
+    let p;
+    try {
+      for (const f of files) {
+        const fp = path.join(abs, f.rel);
+        fs.mkdirSync(path.dirname(fp), { recursive: true });
+        fs.writeFileSync(fp, f.content, 'utf8');
+      }
+      p = store.addProject({ name, rootPath: abs, group: root });
+    } catch (e) {
+      try { fs.rmSync(abs, { recursive: true, force: true }); } catch (_) {}
+      return json(res, 500, { error: '创建失败：' + e.message });
+    }
+
+    if (store.readConfig().autoSnapshot !== false) watcher.watch(p);
+    journalImport(p, { group: root, template: 'equity' });
+    let snapshot = null;
+    try {
+      snapshot = takeSnapshot(p.id, { note: '新建股权投资项目', source: 'import' });
+    } catch (_) { /* 收版失败不影响新建本身 */ }
+    broadcast('import', { projectId: p.id, name: p.name });
+    return json(res, 200, {
+      ok: true, project: p, snapshot, path: abs,
+      entry: 'index.html', items: files.map((f) => f.rel),
+    });
+  }
+
+  // POST /api/equity/extract { projectId }
+  //
+  // 扫 00-资料，抽文字 → 写 01-整理/_原文摘录.md + 猜几个字段回填表单。
+  // 只填空格子：人已经填过的、AI 已经确认过的，一律不动。
+  if (rest[0] === 'equity' && rest[1] === 'extract' && method === 'POST') {
+    const b = await body(req);
+    const p = store.getProject(String(b.projectId || ''));
+    if (!p) return json(res, 404, { error: '没有这个项目' });
+    const base = path.resolve(p.path);
+    const src = path.join(base, '00-资料');
+    if (!fs.existsSync(src)) {
+      return json(res, 400, { error: '这个项目里没有 00-资料 文件夹，先建一个再把资料拖进去' });
+    }
+
+    // 递归收集，跳过隐藏文件和 Office 的临时锁文件（~$开头）
+    const files = [];
+    (function walk(dir) {
+      let list;
+      try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+      for (const d of list) {
+        if (d.name.startsWith('.') || d.name.startsWith('~$')) continue;
+        const fp = path.join(dir, d.name);
+        if (d.isDirectory()) { walk(fp); continue; }
+        if (files.length >= 300) return;
+        files.push(fp);
+      }
+    })(src);
+
+    const rows = [];
+    const skipped = [];
+    const MAX = 60 * 1024 * 1024;
+    for (const fp of files) {
+      const rel = path.relative(base, fp);
+      let st;
+      try { st = fs.statSync(fp); } catch (_) { continue; }
+      if (st.size > MAX) { skipped.push([rel, '文件超过 60MB，跳过']); continue; }
+      let buf;
+      try { buf = fs.readFileSync(fp); } catch (e) { skipped.push([rel, e.message]); continue; }
+      let r;
+      try { r = officeLib.extractText(buf, fp); } catch (e) { r = { text: '', kind: 'err', why: e.message }; }
+      if (!r.text || !r.text.trim()) { skipped.push([rel, r.why || '里面没有可读的文字']); continue; }
+      rows.push({ rel, kind: r.kind, text: r.text });
+    }
+
+    if (!rows.length) {
+      return json(res, 400, {
+        error: '一个文件都没抽出文字',
+        skipped: skipped.slice(0, 20),
+      });
+    }
+
+    const all = rows.map((r) => r.text).join('\n');
+    const fields = equityLib.guessFields(all.slice(0, 400000));
+    const at = new Date().toLocaleString('zh-CN');
+    const dump = equityLib.renderDump({ rows, skipped, total: files.length, at });
+
+    // 写盘：摘录 + 表单种子。两处都 mute 一下，免得 watcher 把中间状态收成一版。
+    try { watcher.mute(p.id, 5000); } catch (_) {}
+    try {
+      const outDir = path.join(base, '01-整理');
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(path.join(outDir, '_原文摘录.md'), dump.md, 'utf8');
+
+      const htmlPath = path.join(base, 'index.html');
+      if (fs.existsSync(htmlPath)) {
+        const html = fs.readFileSync(htmlPath, 'utf8');
+        const next = equityLib.mergeSeed(html, fields, {
+          at, files: rows.length, chars: dump.chars,
+        });
+        if (next && next !== html) fs.writeFileSync(htmlPath, next, 'utf8');
+      }
+    } catch (e) {
+      return json(res, 500, { error: '写文件失败：' + e.message });
+    }
+
+    let snapshot = null;
+    try {
+      snapshot = takeSnapshot(p.id, { note: '从 00-资料 抽取文字并回填', source: 'import' });
+    } catch (_) {}
+
+    return json(res, 200, {
+      ok: true,
+      files: rows.length,
+      total: files.length,
+      chars: dump.chars,
+      fields,
+      filled: Object.keys(fields).length,
+      skipped: skipped.slice(0, 20),
+      snapshot,
     });
   }
 

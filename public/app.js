@@ -1049,6 +1049,7 @@
     if (typeof stopTextEdit === 'function') stopTextEdit();
     setView('project');
     renderTree(); renderTabs(); renderStage(); renderNotes(); renderPrompts();
+    renderEqBox();
     loadVersions();
     loadNotes();
   }
@@ -1067,6 +1068,7 @@
   function selectLive(node, opt) {
     liveNode = node;
     current = null;
+    renderEqBox();          // 项目已取消选中，右栏那块「股权整理」也得跟着收起来
     dirBoardState = null;
     // 光标落到这个文件所在的目录：看完一份文件、顺手在同一层再建一个，
     // 是最常见的连续动作。不跟着走的话，新建会落回上一次点过的目录。
@@ -1163,6 +1165,7 @@
     dirBoardState = { entry, board, q: kept.q, kind: kept.kind, sort: kept.sort };
     if (!(opt && opt.keep)) boardBack = null;   // 从左侧树点开的：上一层没有可退的看板
     current = null;
+    renderEqBox();
     liveNode = null;
     versions = [];
     curVersion = null; curRel = '';
@@ -1236,6 +1239,7 @@
     dirBoardState = boardBack;
     boardBack = null;
     current = null;
+    renderEqBox();
     liveNode = null;
     versions = [];
     curVersion = null; curRel = '';
@@ -1431,6 +1435,7 @@
    */
   function clearSelection(msg) {
     current = null;
+    renderEqBox();
     liveNode = null;
     dirBoardState = null;
     boardBack = null;
@@ -4176,6 +4181,7 @@
   // 每建一个 = 新项目 + 收首版 + 立刻打开预览。
   const TPL_KEY = 'dn.tplCollapsed';
   let TPL_LIST = [];
+  let EQ_META = null;      // 股权投资项目那份元信息（含可勾选的整理件），见 /api/templates
 
   function tplCollapsed() {
     try { return localStorage.getItem(TPL_KEY) === '1'; } catch (_) { return false; }
@@ -4189,9 +4195,23 @@
     if (btn) btn.textContent = closed ? '模板 ▸' : '模板 ▾';
     box.classList.toggle('hidden', closed);
     if (closed) { box.innerHTML = ''; return; }
-    if (!TPL_LIST.length) { box.innerHTML = '<div class="newpage-hint">正在读取模板…</div>'; return; }
+    if (!TPL_LIST.length && !EQ_META) { box.innerHTML = '<div class="newpage-hint">正在读取模板…</div>'; return; }
+
+    // 股权项目单独占一整行：它不是「再来一个页面」，而是另一种东西。
+    // 混在 10 个小卡片里、只多一个圆点，人根本注意不到。
+    const eqCard = EQ_META ? `
+      <button class="newpage-card eqrow" data-tpl="__equity"
+              title="股权投资项目 · ${escapeHtml(EQ_META.desc || '')}">
+        <span class="eq-logo">${EQ_LOGO}</span>
+        <span class="eq-txt">
+          <span class="nm">股权投资项目</span>
+          <span class="eq-sub">资料 / 整理稿 / 信息表 / AI 指令 / 抽取脚本</span>
+        </span>
+      </button>` : '';
+
     box.innerHTML =
       '<div class="newpage-grid">'
+      + eqCard
       + TPL_LIST.map((t) => `
         <button class="newpage-card" data-tpl="${escapeHtml(t.id)}"
                 title="${escapeHtml(t.name)} · ${escapeHtml(t.desc || '')}">
@@ -4199,15 +4219,25 @@
           <span class="nm">${escapeHtml(t.name)}</span>
         </button>`).join('')
       + '</div>'
-      + '<div class="newpage-hint">一个模板 = 一个独立文件夹（index.html + README.md），各占一条版本线。</div>';
-    $$('#tplBox [data-tpl]').forEach((b) => { b.onclick = () => newHtmlProject(b.dataset.tpl); });
+      + '<div class="newpage-hint">模板 = 一个独立文件夹，各占一条版本线。股权项目会一次建出整套工作目录。</div>';
+    $$('#tplBox [data-tpl]').forEach((b) => {
+      b.onclick = () => (b.dataset.tpl === '__equity' ? newEquityProject() : newHtmlProject(b.dataset.tpl));
+    });
   }
+
+  // 跟服务端 lib/equity.js 的 logo() 是同一个图形：圆饼 + 切块 + 箭头
+  // 跟服务端 lib/equity.js 的 logo() 是同一个图形：饼图 + 切出来的一块
+  const EQ_LOGO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
+    + '<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/>'
+    + '<path d="M12 12V4a8 8 0 0 1 8 8Z" fill="currentColor"/>'
+    + '</svg>';
 
   async function loadTemplates() {
     try {
       const d = await api('/api/templates');
       TPL_LIST = Array.isArray(d.templates) ? d.templates : [];
-    } catch (_) { TPL_LIST = []; }
+      EQ_META = d.equity || null;
+    } catch (_) { TPL_LIST = []; EQ_META = null; }
     renderTplBox();
   }
 
@@ -4297,6 +4327,200 @@
     await loadProjects();
     await openHtmlProject(r.project);
     toast(`已新建「${r.project.name}」· ${tpl.name}`);
+  }
+
+  /**
+   * 新建股权投资项目。
+   *
+   * 跟「新建页面」的区别：这里建出来的是一个**目录**（资料 / 整理稿 / 表单 / 指令 / 脚本），
+   * 所以要多问一句「生成哪些整理件」。默认把最常用的三个勾上，其余留空 ——
+   * 一次全生成，文件夹里十几份空 md，反而不知道从哪下手。
+   */
+  function freeEquityName() {
+    const root = normRoot((settings && settings.derived && settings.derived.inboxDir) || '');
+    const used = new Set();
+    for (const p of projects) {
+      const g = p.group ? normRoot(p.group) : '';
+      if (!root || g === root) used.add(p.name);
+    }
+    const d = new Date();
+    const base = `股权-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (!used.has(base)) return base;
+    for (let i = 2; i < 500; i++) if (!used.has(base + ' ' + i)) return base + ' ' + i;
+    return base + ' ' + Date.now();
+  }
+
+  function eqNewDialog(root) {
+    return new Promise((resolve) => {
+      const items = (EQ_META.items || []).map((it) => `
+        <label class="eq-item${it.always ? ' lock' : ''}">
+          <input type="checkbox" data-id="${escapeHtml(it.id)}"
+                 ${it.always || it.def ? 'checked' : ''} ${it.always ? 'disabled' : ''}>
+          <span class="eq-it">
+            <span class="eq-nm">${escapeHtml(it.name)}</span>
+            <span class="eq-ds">${escapeHtml(it.desc || '')}</span>
+          </span>
+        </label>`).join('');
+
+      const wrap = document.createElement('div');
+      wrap.className = 'modal';
+      wrap.innerHTML = `
+        <div class="modal-box dlg-box eq-dlg" role="dialog" aria-modal="true">
+          <div class="modal-head">新建股权投资项目</div>
+          <div class="modal-body">
+            <div class="dlg-msg">会在 <b>${escapeHtml(root || '工作根目录')}</b> 下建一个文件夹：
+              资料放 <code>00-资料</code>，整理稿放 <code>01-整理</code>，
+              根上是可填的信息表和给 AI 的指令。</div>
+            <label class="dlg-field">
+              <span class="dlg-label">项目名（也是文件夹名）</span>
+              <input class="dlg-input" data-k="name" spellcheck="false" value="${escapeHtml(freeEquityName())}">
+            </label>
+            <div class="eq-pick-head">要生成哪些整理件<span class="eq-pick-hint">信息表必选，其它按需</span></div>
+            <div class="eq-items">${items}</div>
+            <div class="eq-note">建完之后把 BP、审计报告、订单台账拖进 <code>00-资料</code>，
+              点右栏「从 00-资料 抽取并回填」，或者直接让 AI 按 <code>AI填写指令.md</code> 填。</div>
+          </div>
+          <div class="modal-foot">
+            <button class="mini" data-act="cancel">取消</button>
+            <button class="mini primary" data-act="ok">创建</button>
+          </div>
+        </div>`;
+      document.body.appendChild(wrap);
+
+      const read = () => {
+        const name = String((wrap.querySelector('[data-k="name"]') || {}).value || '').trim();
+        const picked = ['info'];
+        wrap.querySelectorAll('.eq-items input[data-id]').forEach((i) => {
+          if (i.checked && !picked.includes(i.dataset.id)) picked.push(i.dataset.id);
+        });
+        return { name, items: picked };
+      };
+      let settled = false;
+      const done = (v) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey, true);
+        wrap.remove();
+        resolve(v);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); }
+        else if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') {
+          e.preventDefault(); e.stopPropagation(); done(read());
+        }
+      };
+      document.addEventListener('keydown', onKey, true);
+      wrap.querySelector('[data-act="cancel"]').onclick = () => done(null);
+      wrap.querySelector('[data-act="ok"]').onclick = () => done(read());
+      wrap.onclick = (e) => { if (e.target === wrap) done(null); };
+      setTimeout(() => { const f = wrap.querySelector('[data-k="name"]'); if (f) { f.focus(); f.select(); } }, 0);
+    });
+  }
+
+  async function newEquityProject() {
+    if (!EQ_META) return toast('模板还没读到，稍等一下再点');
+    const root = (settings && settings.derived && settings.derived.inboxDir) || '';
+    const got = await eqNewDialog(root);
+    if (!got) return;
+    if (!got.name) return toast('项目名不能为空');
+
+    const r = await api('/api/equity/new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: got.name, items: got.items }),
+    });
+    if (r.error) {
+      if (r.project) {
+        const yes = await askConfirm(`${r.error}，要打开它吗？`, {
+          title: '已经有了', okLabel: '打开它', cancelLabel: '算了',
+        });
+        if (yes) { await loadProjects(); await openEquityProject(r.project); }
+      } else toast(r.error);
+      return;
+    }
+    await loadProjects();
+    // 股权项目**不进「编辑」模式**：这一页全是输入框，点一下是想打字，
+    // 不是想改文案。进了编辑模式，页面会被套上一层可编辑描边，
+    // 点哪儿都在挑段落，反而不能填表。
+    await openEquityProject(r.project);
+    toast(`已建好「${r.project.name}」· ${(r.items || []).length} 个文件`);
+  }
+
+  async function openEquityProject(p) {
+    if (!p) return;
+    const hit = projects.find((x) => x.id === p.id) || p;
+    selectProject(hit.id);
+    await revealProjectRow(hit.id);
+    const shown = await previewProjectFile(hit, 'index.html');
+    if (shown) await setMode('view');
+    renderEqBox();
+  }
+
+  /**
+   * 右栏「股权整理」块：只在当前项目里真有 00-资料 的时候出现。
+   *
+   * 为什么按目录判而不是按「项目是不是股权项目」判：股权项目被整理过（改名、
+   * 换位置、重新导入）之后，光看名字认不出来；而 00-资料 这个目录是它自带的，
+   * 删掉就意味着「这已经不是股权项目的工作方式了」，正好该把按钮收起来。
+   */
+  async function renderEqBox() {
+    const head = $('#eqHead');
+    const box = $('#eqBox');
+    if (!head || !box) return;
+    const p = current;
+    if (!p) { head.classList.add('hidden'); box.classList.add('hidden'); return; }
+    const abs = normRoot(p.path);
+    let node = fsCache.get(abs);
+    if (!node) {
+      try { node = await api(`/api/tree?path=${encodeURIComponent(abs)}`); fsCache.set(abs, node); } catch (_) { node = null; }
+    }
+    const has = !!(node && Array.isArray(node.dirs) && node.dirs.some((d) => d.name === '00-资料'));
+    head.classList.toggle('hidden', !has);
+    box.classList.toggle('hidden', !has);
+    if (!has) { box.innerHTML = ''; return; }
+
+    box.innerHTML = `
+      <div class="eq-act">
+        <button class="mini primary" id="eqExtract">从 00-资料 抽取并回填</button>
+        <button class="mini" id="eqForm">打开信息表</button>
+      </div>
+      <div class="eq-hint">抽取只填空格子，人填过的不动；摘录写到 <code>01-整理/_原文摘录.md</code>。</div>`;
+    const go = $('#eqExtract');
+    if (go) go.onclick = runEquityExtract;
+    const fm = $('#eqForm');
+    if (fm) fm.onclick = () => openHtmlProject(p);
+  }
+
+  async function runEquityExtract() {
+    const btn = $('#eqExtract');
+    if (!btn || btn.disabled) return;
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '正在抽取…';
+    let r;
+    try {
+      r = await api('/api/equity/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: current.id }),
+      });
+    } catch (e) { r = { error: e.message }; }
+    btn.disabled = false;
+    btn.textContent = old;
+
+    if (r.error) {
+      if (Array.isArray(r.skipped) && r.skipped.length) {
+        console.warn('跳过的文件', r.skipped);
+      }
+      return toast(r.error);
+    }
+    // 抽完立刻把预览刷成新表单：不然人看着的还是旧的那一版，以为没成功
+    try { await loadVersions(); } catch (_) {}
+    await previewProjectFile(current, 'index.html');
+    toast(`抽出 ${r.files}/${r.total} 个文件 · 回填 ${r.filled} 个字段`);
+    if (r.skipped && r.skipped.length) {
+      toast(`有 ${r.skipped.length} 个文件没抽出来（PDF / .doc 要另存为 docx）`);
+    }
   }
 
   const NEWFILE_KINDS = {
