@@ -113,6 +113,16 @@ npm install    # 可选
 想双击就能用（不碰命令行）：`./启动网页版.command`（macOS）/ `启动网页版.bat`（Windows）。
 也有 macOS `.app`、Windows 安装包、Android APK 的打包脚本，见下方「打包」。
 
+### 不想装 node：下载现成安装包
+
+| 平台 | 安装包 |
+|---|---|
+| Windows 10 1809+ / 11，x64 | [Demonotes-0.9.11-win-x64-setup.exe](https://github.com/blackinkvc/demonotes/releases/latest) |
+
+Windows 包是「WebView2 外壳 + 内置 node」，用户机器上不用装 node，双击安装即用；
+系统缺 WebView2 运行时时安装包会自动引导补装（Win10/11 一般自带）。
+数据目录 `%USERPROFILE%\.demonotes`，卸载走「设置 → 应用」。
+
 ---
 
 ## 怎么工作的
